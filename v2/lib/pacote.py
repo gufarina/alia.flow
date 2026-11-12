@@ -16,6 +16,7 @@ import os
 import re
 
 import grafo_gate
+import ledger
 import paths
 import trava
 
@@ -174,7 +175,7 @@ def conferir(hash_: str) -> dict | None:
 # especialistas do MESMO tipo na mesma sessao compartilham o recibo.
 
 def _recibos_path() -> str:
-    return paths.ledger_path() + ".recibos.json"
+    return ledger.sidecar_path(paths.ledger_path(), "recibos")
 
 
 def _ler_recibos() -> dict:

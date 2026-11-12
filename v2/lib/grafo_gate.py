@@ -20,6 +20,7 @@ import os
 import re
 
 import espinha
+import ledger
 import paths
 import trava
 
@@ -103,7 +104,7 @@ def achar_escopo(path: str, cwd: str = "") -> dict | None:
 
 
 def _sidecar() -> str:
-    return paths.ledger_path() + ".grafo.json"
+    return ledger.sidecar_path(paths.ledger_path(), "grafo")
 
 
 def _ler() -> dict:

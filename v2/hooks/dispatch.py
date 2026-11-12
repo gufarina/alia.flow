@@ -168,7 +168,7 @@ def _subagent_cap_check(event: dict) -> dict | None:
     sid = event.get("session_id")
     if not sid:
         return None
-    path = _ledger_path() + ".subagentes.json"
+    path = ledger.sidecar_path(_ledger_path(), "subagentes")
     # 2.1.3: ler-contar-gravar sob lock + escrita atomica. Antes, dois Agent em paralelo perdiam uma
     # contagem e um JSON lido pela metade zerava o teto da sessao (falha aberta).
     with trava.trava(path):
@@ -372,7 +372,7 @@ def _custo_na_tarefa(session, agent_type: str, agent_id: str, tokens: int, task_
     tid = pacote.task_do_agente(str(session), str(agent_type or "")) or task_id
     if not tid or not agent_id:
         return
-    path = _ledger_path() + ".custo.json"
+    path = ledger.sidecar_path(_ledger_path(), "custo")
     with trava.trava(path):
         try:
             with open(path, "r", encoding="utf-8") as fh:

@@ -18,6 +18,12 @@ testado na instancia viva (a instancia aplicada) antes de fechar. Um update = um
 reversivel. Fluxo: alterar engine -> bump VERSION -> entrada no CHANGELOG -> smoke-test-studio
 ALL GREEN -> tag.
 
+## [2.1.12] - 2026-11-12
+
+A 2.1.12 saiu em 12/11 e trouxe 1 mudança:
+
+- Os arquivos auxiliares do ledger (`activity.jsonl.<nome>.json`: `idx`, `grafo`, `subagentes`, `custo`, `recibos`, `tarefas`, `licoes`) agora são declarados num lugar só, a constante `SIDECARS` em `v2/lib/ledger.py`, e o portão de layout (`layout.py`, inclusive `--check`) aceita todo arquivo que segue esse padrão. Antes, cada arquivo novo do ledger aparecia como "novo fora do manifesto" até alguém listá-lo por nome. Um `activity.jsonl.lixo.json` não declarado continua reprovando. Os pontos que montavam o caminho na mão (`dispatch.py`, `grafo_gate.py`, `pacote.py`, `ledger.py`) passam a usar `ledger.sidecar_path`, que recusa nome não declarado. Prova em `test_layout.py`, com mutante.
+
 ## [2.1.11] - 2026-11-11
 
 A 2.1.11 saiu em 11/11 e trouxe 5 mudanças:

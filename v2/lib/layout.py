@@ -26,6 +26,9 @@ import sys
 import unicodedata
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+import ledger  # noqa: E402  (sidecars do ledger: lista unica)
 _M: dict | None = None
 
 
@@ -108,6 +111,8 @@ def _segmento(perfil: str, rel: list[str], i: int, e_dir: bool, pref: str = "") 
     low = seg.lower()
     dest = M["destinos"]
     if i == 0:
+        if not e_dir and ledger.e_sidecar(seg):
+            return None  # sidecar declarado do ledger (ledger.SIDECARS), nao por nome no manifesto
         lista = [x.lower() for x in (pf["raiz_pastas"] if e_dir else pf["raiz_arquivos"])]
         if low not in lista:
             if perfil == "client":

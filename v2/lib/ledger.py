@@ -11,6 +11,22 @@ import sys
 
 SCHEMA_VERSION = 1
 
+# Sidecars do ledger: UM lugar so (2.1.12). Arquivo `<ledger>.<nome>.json` ao lado do activity.jsonl.
+# Sidecar novo = acrescentar o nome aqui; o portao de layout e o smoke do estudio aceitam por este padrao.
+LEDGER_NOME = "activity.jsonl"
+SIDECARS = ("idx", "grafo", "subagentes", "custo", "recibos", "tarefas", "licoes")
+
+
+def sidecar_path(path: str, nome: str) -> str:
+    if nome not in SIDECARS:
+        raise ValueError(f"sidecar do ledger nao declarado: {nome}")
+    return f"{path}.{nome}.json"
+
+
+def e_sidecar(arquivo: str) -> bool:
+    """True se o NOME de arquivo e um sidecar declarado do ledger (`activity.jsonl.<nome>.json`)."""
+    return any(arquivo == f"{LEDGER_NOME}.{n}.json" for n in SIDECARS)
+
 
 def append_event(path: str, event: dict) -> dict:
     """Acrescenta 1 linha JSON a activity.jsonl. So-acrescimo, nunca reescreve.
@@ -60,7 +76,7 @@ def chave_ator(session_id, ator=None):
 
 
 def _index_path(path: str) -> str:
-    return path + ".idx.json"
+    return sidecar_path(path, "idx")
 
 
 def _load_index(path: str) -> dict:
