@@ -32,3 +32,19 @@ A espinha tem UM nucleo, independente de host: `v2/lib/espinha.py` + `v2/lib/tas
 | Delegar, nao escrever | specialist e enum do squad; `alia` so com `coordenacao: true` | sim |
 
 Fora do nucleo: identidade, kernel e segredo sao politica do host, nao da espinha.
+
+## Fases do loop: os 5 nomes do protocolo e as 7 fases (F1, modo sombra)
+
+Os 5 nomes (ABRE, DELEGA, EXECUTA, FECHA e o passo de leitura do estado) seguem como contrato. A Task ganha o campo `fase` e a lista `recibos`, uma de 7 fases em ordem: `analyze`, `plan`, `assemble`, `delegate`, `execute`, `validate`, `report`.
+
+| Passo do protocolo | Fases |
+|---|---|
+| ABRE | analyze, plan |
+| DELEGA | assemble (sub-passo obrigatorio), delegate |
+| EXECUTA | execute |
+| FECHA | validate (passo proprio antes de fechar), report |
+
+- Recibo = linha em `task.recibos[]` gravada pelo motor (`alia task phase`), apontando o evento `phase_transition` do ledger (`ledger_ts`). Nunca texto declarado pelo agente.
+- Ordem so em codigo (`task_model.checar_ordem`): so vale a PROXIMA fase. Risco R1 pode usar `--atalho` (analyze -> delegate, plan e assemble viram recibo de uma linha gerado em codigo).
+- MODO SOMBRA e o padrao: nada bloqueia; fora de ordem grava `phase_shadow` no ledger com o que teria sido recusado. `--estrito` (ou `ALIA_FASE_MODO=estrito`) recusa com exit 1 e grava `phase_refused`.
+- Task antiga, sem `fase`, abre e fecha como antes (o `close` nao consulta a fase nesta etapa).

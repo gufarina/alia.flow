@@ -24,6 +24,8 @@ def append_event(path: str, event: dict) -> dict:
     out = dict(event)
     out.setdefault("v", SCHEMA_VERSION)
     out.setdefault("ts", time.time())
+    if ATOR_CORRENTE:
+        out.setdefault("ator", ATOR_CORRENTE)
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     line = json.dumps(out, ensure_ascii=False, sort_keys=True)
     # abre em modo append binario com encoding utf-8 explicito; um write() por
@@ -42,6 +44,20 @@ def append_event(path: str, event: dict) -> dict:
 # ledger inteiro a cada evento (achado da revisao independente) so acontece 1x, se o
 # indice ainda nao existir, para reconstrui-lo.
 # ---------------------------------------------------------------------------
+
+# F2 (TASK-956): toda decisao sabe QUEM age. O ator e `principal` (sessao principal) ou `<agent_type>:<agent_id>`
+# (sub-agente, dado do PROPRIO payload do hook - nunca de arquivo interno do host). A chave das travas e
+# sessao + ator; o ator principal usa a chave antiga (so a sessao), entao o que ja esta em disco segue valendo.
+ATOR_PRINCIPAL = "principal"
+_ATORES_SEM_CHAVE = ("", ATOR_PRINCIPAL, "desconhecido")
+ATOR_CORRENTE = ""  # definido por processo (dispatch.py / alia.py); append_event carimba `ator` nos eventos
+
+
+def chave_ator(session_id, ator=None):
+    if not session_id or not ator or ator in _ATORES_SEM_CHAVE:
+        return session_id
+    return f"{session_id}#{ator}"
+
 
 def _index_path(path: str) -> str:
     return path + ".idx.json"
@@ -81,7 +97,7 @@ def _apply_event_to_index(idx: dict, event: dict) -> None:
     era 50 mil leituras+escritas do idx.json (achado do CEO/prova de performance, 2.0.1)."""
     if event.get("event") == "post_agent" and event.get("agent_id"):
         idx["agent_ids"].add(event["agent_id"])
-    session_id = event.get("session_id")
+    session_id = chave_ator(event.get("session_id"), event.get("ator"))
     agent_type = event.get("agent_type")
     if session_id and agent_type:
         lst = idx["session_prefixes"].setdefault(session_id, [])

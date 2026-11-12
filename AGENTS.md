@@ -13,13 +13,13 @@ Toda PRIMEIRA mensagem de uma sessao nova - mesmo uma saudacao ou pergunta de pr
 ai?", "oi", "pronto?") - NAO exige carregar o nucleo pesado abaixo, mas exige as DUAS BATIDAS de
 `engine/agents/persona.md`, secao "Ritual de presenca":
 
-0. **Onde estou** - Em host sem gancho (Codex, Pi sem extensão, host desconhecido), rode
+0. **Onde estou** - Em host sem gancho (Codex, Pi sem extensão, DeepSeek Harness, host desconhecido), rode
  `python v2/bin/alia.py open` ao abrir e registre com `alia task open`; nunca edite o state.json à
  mão. ANTES de qualquer trabalho, descubra em qual coding agent voce esta rodando:
  rode `scripts/detect-harness.ps1` (se o host ja entregou o readout no inicio da sessao, leia a
  linha que chegou em vez de rodar de novo). Ele devolve
  `harness=`, `spawn=`, `hooks=`, `skills_dir=`, `delegation_mode=` e `signal=`. O que importa e
- o `delegation_mode`: **spawn** onde ha sub-agente nativo (Claude Code, OpenCode), **context-load**
+ o `delegation_mode`: **spawn** onde ha sub-agente nativo (Claude Code, OpenCode, DeepSeek Harness), **context-load**
  onde nao ha (Codex, host desconhecido) - detalhe do passo DELEGA em `skills/delegate/SKILL.md`.
  Escolher o modo na ENTRADA e o que impede o travamento medido no Codex (OPP-42, Delta 3):
  tentar spawnar um sub-agente que aquele host nao tem e cair no fallback de executar sozinha.

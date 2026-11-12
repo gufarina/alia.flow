@@ -590,6 +590,77 @@ check("close com --veredito FAIL igual ao gate_check fecha (Task vai para review
 check("Task fica em review (veredito FAIL nunca fecha done)",
       (out_convergente.get("task") or {}).get("status") == "review", str(out_convergente.get("task")))
 
+print("\n=== F1 (TASK-956): fase e recibo - sombra por padrao, estrito recusa fora de ordem ===")
+LEDGER_F1 = os.path.join(SANDBOX, "activity-f1.jsonl")
+
+
+def _eventos_f1(nome: str) -> list:
+    if not os.path.exists(LEDGER_F1):
+        return []
+    with open(LEDGER_F1, "r", encoding="utf-8") as fh:
+        return [e for e in (json.loads(l) for l in fh if l.strip()) if e.get("event") == nome]
+
+
+brief_f1 = json.dumps({
+    "client": CLIENTE, "project": "teste-i2", "objetivo": "provar a ordem das fases do loop",
+    "paths": "v2/bin/task.py", "consumidor": "WARDEN", "destino": "interno",
+    "exemplo_falha": "fase pulada sem ninguem ver",
+})
+out_f1, _ = run_task("--state", COPY, "open", "--brief", brief_f1)
+id_f1 = (out_f1.get("task") or {}).get("id")
+check("F1: Task nova abre na fase analyze com recibo de abertura",
+      (out_f1.get("task") or {}).get("fase") == "analyze" and len(out_f1["task"].get("recibos") or []) == 1, str(out_f1))
+
+out_estrito, rc_estrito = run_task("--state", COPY, "phase", "--id", id_f1, "--para", "execute", "--estrito",
+                                    "--ledger", LEDGER_F1)
+check("F1: estrito RECUSA transicao fora de ordem (analyze -> execute)",
+      out_estrito.get("ok") is False and out_estrito.get("regra") == "fase_fora_de_ordem" and rc_estrito == 1,
+      str(out_estrito))
+check("F1: estrito grava phase_refused no ledger e nao muda a fase",
+      len(_eventos_f1("phase_refused")) == 1
+      and run_task("--state", COPY, "context", "--id", id_f1)[0]["task"]["fase"] == "analyze")
+
+out_sombra, _ = run_task("--state", COPY, "phase", "--id", id_f1, "--para", "execute", "--ledger", LEDGER_F1)
+check("F1: sombra NAO bloqueia, aplica e marca teria_recusado",
+      out_sombra.get("ok") is True and out_sombra.get("modo") == "sombra" and out_sombra.get("teria_recusado") is True,
+      str(out_sombra))
+check("F1: sombra grava phase_shadow no ledger com o motivo do que teria recusado",
+      len(_eventos_f1("phase_shadow")) == 1 and "fora de ordem" in _eventos_f1("phase_shadow")[0].get("motivo", ""))
+ultimo = (out_sombra.get("task") or {}).get("recibos", [{}])[-1]
+check("F1: recibo vem do evento do ledger (ledger_ts) e marca fora_de_ordem",
+      ultimo.get("origem") == "motor" and ultimo.get("ledger_ts") == _eventos_f1("phase_transition")[-1]["ts"]
+      and ultimo.get("fora_de_ordem") is True, str(ultimo))
+
+out_f1b, _ = run_task("--state", COPY, "open", "--brief", brief_f1)
+id_f1b = out_f1b["task"]["id"]
+out_ordem, _ = run_task("--state", COPY, "phase", "--id", id_f1b, "--para", "plan", "--estrito", "--ledger", LEDGER_F1)
+check("F1: estrito aceita a proxima fase legal (analyze -> plan)",
+      out_ordem.get("ok") is True and out_ordem["task"]["fase"] == "plan", str(out_ordem))
+out_atalho, _ = run_task("--state", COPY, "open", "--brief", brief_f1)
+id_f1c = out_atalho["task"]["id"]
+out_at, _ = run_task("--state", COPY, "phase", "--id", id_f1c, "--para", "delegate", "--atalho", "--estrito",
+                     "--ledger", LEDGER_F1)
+check("F1: risco R1 usa atalho (plan e assemble gerados em codigo, 3 recibos novos)",
+      out_at.get("ok") is True and [r["fase"] for r in out_at["task"]["recibos"]] == ["analyze", "plan", "assemble", "delegate"]
+      and out_at["task"]["recibos"][1]["origem"] == "codigo_atalho_r1", str(out_at))
+
+print("\n=== F1: Task antiga (sem fase) continua abrindo e fechando ===")
+with open(COPY, "r", encoding="utf-8") as fh:
+    _est = json.load(fh)
+_est["tasks"].append({"id": "TASK-LEGADA-F1", "client": CLIENTE, "project": "teste-i2", "status": "open",
+                      "title": "antiga, sem fase", "type": "construcao"})
+with open(COPY, "w", encoding="utf-8") as fh:
+    json.dump(_est, fh, ensure_ascii=False)
+LEDGER_LEG = os.path.join(SANDBOX, "activity-legada.jsonl")
+with open(LEDGER_LEG, "w", encoding="utf-8") as fh:
+    fh.write(json.dumps({"event": "review_verdict", "task_id": "TASK-LEGADA-F1", "veredito": "PASS"}) + "\n")
+out_leg, _ = run_task("--state", COPY, "close", "--id", "TASK-LEGADA-F1", "--artifact", ARTIFACT_OK,
+                      "--veredito", "PASS", "--ledger", LEDGER_LEG)
+check("F1: Task sem fase fecha (done) como antes", out_leg.get("ok") is True
+      and out_leg["task"]["status"] == "done" and "fase" not in out_leg["task"], str(out_leg))
+out_leg2, _ = run_task("--state", COPY, "open", "--brief", brief_f1)
+check("F1: Task nova segue abrindo ao lado de Task antiga", out_leg2.get("ok") is True, str(out_leg2))
+
 print("\n=== resultado ===")
 if FAILS:
     print(f"FALHOU: {len(FAILS)} prova(s): {FAILS}")

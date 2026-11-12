@@ -6,7 +6,7 @@
 # host nao tem. Com a deteccao na entrada, ela ESCOLHE o modo antes de tentar.
 #
 # Saida (ASCII, uma chave por linha, chave=valor - facil de ler por humano e por script):
-#   harness=claude-code|opencode|codex|unknown
+#   harness=claude-code|opencode|codex|dsh|unknown
 #   spawn=yes|no                 (o host tem sub-agente nativo?)
 #   hooks=yes|no                 (o host dispara automacao de ciclo de vida?)
 #   skills_dir=<caminho relativo que AQUELE host le>
@@ -22,8 +22,19 @@
 # ORDEM DOS SINAIS (do mais forte pro mais fraco):
 #   1. CLAUDECODE=1                       -> claude-code   (env documentado do Claude Code)
 #   2. CODEX_SANDBOX / CODEX_SANDBOX_NETWORK_DISABLED -> codex (env que a shell tool do Codex seta)
-#   3. marcador de pasta                  -> heuristica (fraca, ver ressalva abaixo)
-#   4. nada                               -> unknown + context-load
+#   3. DSH_SHELL / DSH_SESSION_ID         -> dsh           (env que o DeepSeek Harness injeta nos
+#      processos das ferramentas dele; DSH_HOME SOZINHO nao decide - e a pasta de config do usuario
+#      e pode sobreviver no ambiente de um host filho, o que marcaria o host errado)
+#   4. marcador de pasta                  -> heuristica (fraca, ver ressalva abaixo)
+#   5. nada                               -> unknown + context-load
+#
+# NOTA DSH (medido 05/10/2026, app DeepSeek Harness 44.0.0 / motor dsh 0.2.0-rc.2, perfil desktop):
+# o DSH nao tem marcador de pasta proprio (nem .dsh no repo), entao a heuristica NUNCA o encontra -
+# so o env decide. Perfil medido: spawn=yes (subagente e roteiro/Workflow ativos) e hooks=no
+# (nenhum adaptador de hooks composto nesse perfil, logo o Guard do studio NAO dispara aqui: quem
+# le o readout nao pode contar com hook neste host). skills_dir='.agents/skills' porque e a raiz
+# que o provedor de skills do DSH le (dsh-skill-filesystem, rank project-agents) - o campo diz onde
+# a raiz VIVE, nao que ela esta montada.
 #
 # RESSALVA MEDIDA (honestidade): a partir da v1.65.0 TODA instalacao do Alia Flow tem ao mesmo
 # tempo .claude/ E .opencode/ E .agents/ (e o que torna a Alia portavel). Logo, marcador de pasta
@@ -73,6 +84,14 @@ function Get-HarnessProfile {
 
         }
 
+        'dsh' {
+            return [ordered]@{
+                harness = 'dsh'; spawn = 'yes'; hooks = 'no'
+                skills_dir = '.agents/skills'; delegation_mode = 'spawn'; signal = $Signal
+            }
+
+        }
+
         default {
             return [ordered]@{
                 harness = 'unknown'; spawn = 'no'; hooks = 'no'
@@ -108,8 +127,17 @@ try {
         $signal = 'env ' + ($found -join '+')
     }
 
+    # --- 3. env do DeepSeek Harness (injeta DSH_* nos processos das ferramentas dele) ---
+    elseif ($env:DSH_SHELL -or $env:DSH_SESSION_ID) {
+        $harness = 'dsh'
+        $found = @()
+        if ($env:DSH_SHELL) { $found += 'DSH_SHELL' }
+        if ($env:DSH_SESSION_ID) { $found += 'DSH_SESSION_ID' }
+        $signal = 'env ' + ($found -join '+')
+    }
+
     else {
-        # --- 3. heuristica por marcador de pasta (fraca - so vale marcador UNICO) ---
+        # --- 4. heuristica por marcador de pasta (fraca - so vale marcador UNICO) ---
         $marks = @()
         if (Test-Path -LiteralPath (Join-Path $repoRoot '.opencode')) { $marks += 'opencode:repo/.opencode' }
         if ($home1 -and (Test-Path -LiteralPath (Join-Path $home1 '.config\opencode'))) { $marks += 'opencode:~/.config/opencode' }

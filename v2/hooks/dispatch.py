@@ -115,7 +115,50 @@ def handle_pre_agent(event: dict) -> None:
     })
 
 
-SUBAGENT_CAP = 20  # teto de Agent/Task por sessao - o 21o e negado
+SUBAGENT_CAP = 20  # teto de Agent/Task por sessao E ator (F2) - o 21o e negado
+SUBAGENT_CAP_SESSAO = 40  # F3: teto GLOBAL de Agent/Task por sessao, somando todos os atores
+_ATOR_ATUAL = ledger.ATOR_PRINCIPAL
+
+
+def _recibo_delegate(event: dict) -> None:
+    """F3 (DELEGATE). Prompt do Agent com `[pacote:<hash>]`: confere o pacote no disco e grava o RECIBO (fase
+    delegate) no ledger e no sidecar. LIMITE: o `agent_id` so nasce depois do spawn, entao o recibo vale por
+    `agent_type`. MODO SOMBRA: Client com mapa sem pacote so registra `delegacao_sem_pacote`, nunca bloqueia."""
+    import pacote
+    ti = event.get("tool_input") or {}
+    tipo, sessao = str(ti.get("subagent_type") or ""), event.get("session_id")
+    if not tipo or not sessao:
+        return
+    h = pacote.achar_hash(str(ti.get("prompt") or ""))
+    base = {"session_id": sessao, "agent_type": tipo, "fase": "delegate"}
+    p = pacote.conferir(h) if h else None
+    try:  # F4: de que Task e este sub-agente (pacote primeiro, depois prompt/Task corrente) - para somar o custo
+        pacote.gravar_task_do_agente(str(sessao), tipo, (p or {}).get("task_id") or _infer_task_id(event) or "")
+    except Exception:
+        pass
+    if h:
+        cli = pacote.client_do_agente(tipo)
+        if p and p.get("escopo") and cli and cli == p.get("brief", {}).get("client"):
+            pacote.gravar_recibo(str(sessao), tipo, p["escopo"], h)
+            ledger.append_event(_ledger_path(), {"event": "recibo", **base, "scope": p["escopo"], "pacote": h,
+                                                 "origem": "motor", "task_id": _infer_task_id(event)})
+        else:
+            ledger.append_event(_ledger_path(), {"event": "pacote_invalido", **base, "pacote": h})
+        return
+    cli = pacote.client_do_agente(tipo)
+    achado = pacote.achar_mapa(cli) if cli else None
+    if achado:
+        ledger.append_event(_ledger_path(), {"event": "delegacao_sem_pacote", **base, "scope": achado["escopo"]})
+
+
+def _ator_do_evento(event: dict) -> str:
+    """F2 (TASK-956): quem age, SO do payload do hook. `agent_id` (+ `agent_type`) = sub-agente; sem
+    `agent_id` = sessao principal. Nunca le arquivo interno do host (transcript de sub-agente) para saber."""
+    aid = event.get("agent_id")
+    if aid:
+        tipo = event.get("agent_type")
+        return f"{tipo}:{aid}" if tipo else str(aid)
+    return ledger.ATOR_PRINCIPAL
 
 
 def _subagent_cap_check(event: dict) -> dict | None:
@@ -136,11 +179,19 @@ def _subagent_cap_check(event: dict) -> dict | None:
                 cont = {}
         except (OSError, json.JSONDecodeError):
             cont = {}
-        n = int(cont.get(sid, 0))
+        chave = ledger.chave_ator(sid, event.get("_ator"))
+        n = int(cont.get(chave, 0))
         if n >= SUBAGENT_CAP:
             return _deny(f"guard: teto de {SUBAGENT_CAP} subagentes por sessao atingido ({n} ja acionados). "
                          "Feche esta sessao e abra outra, ou trabalhe sem delegar mais.")
-        cont[sid] = n + 1
+        # F3: teto GLOBAL da sessao (soma de todos os atores). Tarefa sem teto vira milhoes.
+        chave_total = "total#" + str(sid)
+        total = int(cont.get(chave_total, 0))
+        if total >= SUBAGENT_CAP_SESSAO:
+            return _deny(f"guard: teto global de {SUBAGENT_CAP_SESSAO} subagentes na sessao atingido ({total} ja acionados, "
+                         "somando todos os atores). Feche esta sessao e abra outra.")
+        cont[chave_total] = total + 1
+        cont[chave] = n + 1
         try:
             trava.gravar_atomico(path, json.dumps(cont))
         except OSError:
@@ -303,25 +354,95 @@ def handle_post_agent(event: dict) -> None:
     ledger.append_event(_ledger_path(), row)
 
 
+def _tarefa_espelhada(task_id: str) -> dict | None:
+    """Sidecar `<ledger>.tarefas.json` (gravado pela CLI da espinha: fase, aberta, client, codepath, teto). O gancho
+    nunca le o state.json."""
+    try:
+        with open(_ledger_path() + ".tarefas.json", "r", encoding="utf-8") as fh:
+            d = json.load(fh)
+        return d.get(task_id) if isinstance(d, dict) else None
+    except (OSError, json.JSONDecodeError):
+        return None
+
+
+def _custo_na_tarefa(session, agent_type: str, agent_id: str, tokens: int, task_id: str | None) -> None:
+    """F4: soma o custo (ja medido) do sub-agente na Task certa - a do pacote/recibo, senao a corrente da sessao -
+    num sidecar idempotente por agent_id. Passou do `teto_tokens` da Task (state.json): evento `teto_estourado`, 1x."""
+    import pacote
+    tid = pacote.task_do_agente(str(session), str(agent_type or "")) or task_id
+    if not tid or not agent_id:
+        return
+    path = _ledger_path() + ".custo.json"
+    with trava.trava(path):
+        try:
+            with open(path, "r", encoding="utf-8") as fh:
+                d = json.load(fh)
+            d = d if isinstance(d, dict) else {}
+        except (OSError, json.JSONDecodeError):
+            d = {}
+        ent = d.setdefault(tid, {"tokens": 0, "agentes": {}, "estourado": False})
+        if agent_id in ent["agentes"]:
+            return
+        ent["agentes"][agent_id] = tokens
+        ent["tokens"] = sum(ent["agentes"].values())
+        teto = (_tarefa_espelhada(tid) or {}).get("teto_tokens")
+        if isinstance(teto, int) and teto > 0 and ent["tokens"] > teto and not ent["estourado"]:
+            ent["estourado"] = True
+            ledger.append_event(_ledger_path(), {"event": "teto_estourado", "task_id": tid, "tokens": ent["tokens"],
+                                                 "teto_tokens": teto, "agent_type": agent_type})
+        trava.gravar_atomico(path, json.dumps(d))
+
+
 def handle_subagent_stop(event: dict) -> None:
     agent_id = event.get("agent_id")
-    if not agent_id or ledger.cost_already_recorded(_ledger_path(), agent_id):
+    if not agent_id:
         return
+    ja_gravado = ledger.cost_already_recorded(_ledger_path(), agent_id)
     usage = _sum_usage_from_transcript(event.get("agent_transcript_path"))
     if usage is None:
         return
-    ledger.append_event(_ledger_path(), {
-        "event": "post_agent",
-        "session_id": event.get("session_id"),
-        "agent_id": agent_id,
-        "agent_type": event.get("agent_type"),
-        "task_id": paths.read_current_task(event.get("session_id")),
-        "status": "completed_background",
-        "source": "transcript_planB",
-        "tokens_total": sum(v for k, v in usage.items() if k != "tool_calls"),
-        "tool_calls": usage.get("tool_calls"),
-        "usage": {k: v for k, v in usage.items() if k != "tool_calls"},
-    })
+    tokens = sum(v for k, v in usage.items() if k != "tool_calls")
+    import pacote
+    session = event.get("session_id")
+    tid = pacote.task_do_agente(str(session), str(event.get("agent_type") or "")) or paths.read_current_task(session)
+    if not ja_gravado:
+        ledger.append_event(_ledger_path(), {
+            "event": "post_agent",
+            "session_id": session,
+            "agent_id": agent_id,
+            "agent_type": event.get("agent_type"),
+            "ator": ledger.ATOR_PRINCIPAL,  # a entrega volta ao pai (o indice da trava de fim conta so a principal)
+            "task_id": tid,
+            "status": "completed_background",
+            "source": "transcript_planB",
+            "tokens_total": tokens,
+            "tool_calls": usage.get("tool_calls"),
+            "usage": {k: v for k, v in usage.items() if k != "tool_calls"},
+        })
+    try:
+        _custo_na_tarefa(session, event.get("agent_type"), str(agent_id), tokens, tid)
+    except Exception:  # sombra: medir custo nunca derruba o fim do sub-agente
+        pass
+
+
+def handle_post_orquestradora(event: dict) -> None:
+    """F4 (E7): a SESSAO PRINCIPAL editando no codePath do Client durante o `execute` de uma Task delegada gera
+    `orquestradora_no_dominio` (o VALIDATE reprova). SOMBRA: so registra, nunca nega. Ator: o da F2 (sem `agent_id`)."""
+    if event.get("agent_id") or event.get("tool_name") not in ("Write", "Edit", "MultiEdit", "NotebookEdit"):
+        return
+    ti = event.get("tool_input") or {}
+    alvo = _norm(str(ti.get("file_path") or ti.get("notebook_path") or "")).lower()
+    tid = paths.read_current_task(event.get("session_id"))
+    if not alvo or not tid:
+        return
+    task = _tarefa_espelhada(tid)
+    if not task or not task.get("aberta") or task.get("fase") != "execute" or not task.get("client"):
+        return
+    cp = _norm(task.get("codepath") or "").lower().rstrip("/")
+    if cp and (alvo == cp or alvo.startswith(cp + "/")):
+        ledger.append_event(_ledger_path(), {"event": "orquestradora_no_dominio", "session_id": event.get("session_id"),
+                                             "task_id": tid, "client": task["client"], "path": alvo, "fase": "execute",
+                                             "ferramenta": event.get("tool_name")})
 
 
 # ---------------------------------------------------------------------------
@@ -788,7 +909,7 @@ def _is_client_write_without_delegation(event: dict, path: str) -> bool:
         # Client nunca e negada; a negacao e so sobre a SESSAO PRINCIPAL.
         return False
     session_id = event.get("session_id")
-    return not ledger.session_has_agent_prefix(_ledger_path(), session_id, client_id + "-")
+    return not ledger.session_has_agent_prefix(_ledger_path(), ledger.chave_ator(session_id, event.get("_ator")), client_id + "-")
 
 
 def _artifact_marked_by_subagent(task_id: str, client_id: str | None = None) -> bool:
@@ -1369,7 +1490,7 @@ def _alia(argv: list[str]) -> tuple[int, dict]:
     try:
         sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "bin"))
         import alia  # noqa: E402 (import tardio: so quem fala com a espinha paga o custo)
-        return alia.run(argv)
+        return alia.run(["--ator", _ATOR_ATUAL, *argv])
     except Exception as exc:  # noqa: BLE001 - fronteira: adaptador nunca derruba o hook
         return 1, {"ok": False, "regra": "erro_interno", "error": str(exc)}
 
@@ -1403,7 +1524,9 @@ def _espinha_grafo(event: dict) -> dict | None:
     alvo = grafo_gate.alvo_da_varredura(str(tool_input.get("path") or ""), str(tool_input.get("pattern") or "") if event.get("tool_name") == "Glob" else "")
     codigo, res = _alia(["graph", "check", "--session", str(event["session_id"]), "--tool", str(event.get("tool_name")),
                          "--path", alvo, "--cwd", str(event.get("cwd") or ""),
-                         "--host", "claude", "--transcript", str(event.get("transcript_path") or "")])
+                         "--host", "claude",
+                         # o transcript e o da sessao PRINCIPAL; de sub-agente a trava nunca le (F2)
+                         "--transcript", "" if event.get("agent_id") else str(event.get("transcript_path") or "")])
     negacao = _negacao_da_espinha(codigo, res, str(event["session_id"]))
     if negacao:
         return negacao
@@ -1451,6 +1574,9 @@ def main() -> int:
         return 0
 
     try:
+        global _ATOR_ATUAL
+        _ATOR_ATUAL = event["_ator"] = _ator_do_evento(event)
+        ledger.ATOR_CORRENTE = _ATOR_ATUAL
         hook = event.get("hook_event_name")
         tool_name = event.get("tool_name")
 
@@ -1465,6 +1591,10 @@ def main() -> int:
                     _write_stdout(_negado_espinha)
                     return 0
                 handle_pre_agent(event)
+                try:
+                    _recibo_delegate(event)
+                except Exception:  # sombra: o recibo nunca derruba a delegacao
+                    pass
                 _write_stdout(handle_pretooluse_pulso_inject(event))
                 return 0
             if tool_name in ("Grep", "Glob"):
@@ -1480,6 +1610,11 @@ def main() -> int:
         if hook == "PostToolUse":
             if tool_name in ("Agent", "Task"):
                 handle_post_agent(event)
+            if tool_name in ("Write", "Edit", "MultiEdit", "NotebookEdit"):
+                try:
+                    handle_post_orquestradora(event)
+                except Exception:  # sombra: nunca derruba o PostToolUse
+                    pass
             if tool_name in ("Write", "Edit", "MultiEdit"):
                 handle_post_write_artifact_marker(event)
             _write_stdout({})

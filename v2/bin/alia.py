@@ -10,6 +10,8 @@ implementacao de open/close que esta CLI reaproveita (uma so regra, nao duas).
   alia project add --client C (--id P | --from-tasks)        unico jeito de criar projeto
   alia task open (--brief JSON | --brief-file ARQ) [--session ID]
   alia task dispatch --specialist {client}-{papel} [--id T] [--session ID]
+  alia task phase --id T --para FASE [--atalho] [--estrito]   avanca a fase do loop (recibo do ledger)
+  alia task validate --id T --criterios JSON [--estrito]       VALIDATE: veredito por criterio, por ator != executor
   alia task close --id T --artifact A --veredito PASS|FAIL|CONCERN
   alia task retire --id T --motivo superada|abandonada [--nota TXT]
   alia task pending [--session ID] [--id T]
@@ -17,7 +19,7 @@ implementacao de open/close que esta CLI reaproveita (uma so regra, nao duas).
   alia graph check --session ID --tool Grep --path P [--host claude]     trava de adocao do grafo/wiki
   alia graph read  --session ID (--path P | --command CMD)               registra a consulta
 
-Opcoes globais: --state, --ledger (padrao: lib/paths.py: ALIA_STATE_PATH / CLAUDE_PROJECT_DIR).
+Opcoes globais: --ator (quem age; `principal` ou `<agent_type>:<agent_id>`), --state, --ledger (padrao: lib/paths.py: ALIA_STATE_PATH / CLAUDE_PROJECT_DIR).
 Toda recusa sai com exit 1 e UM objeto JSON {"ok": false, "regra": ..., "error": ...}. Sucesso: exit 0.
 Interruptor so do dispatch: ALIA_SPINE_OFF=1 ou .claude/spine.off. So biblioteca padrao.
 """
@@ -50,6 +52,7 @@ def _parser() -> argparse.ArgumentParser:
     p = _Parser(prog="alia")
     p.add_argument("--state", default="")
     p.add_argument("--ledger", default="")
+    p.add_argument("--ator", default="", help="quem age: `principal` ou `<agent_type>:<agent_id>` (a identidade vem do payload do host)")
     sub = p.add_subparsers(dest="grupo", required=True, parser_class=_Parser)
 
     s = sub.add_parser("open")
@@ -70,6 +73,17 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--specialist", required=True)
     s.add_argument("--id", default="")
     s.add_argument("--session", default="")
+    s = t.add_parser("phase")
+    s.add_argument("--id", required=True)
+    s.add_argument("--para", required=True, help="analyze|plan|assemble|delegate|execute|validate|report")
+    s.add_argument("--atalho", action="store_true")
+    s.add_argument("--estrito", action="store_true")
+    s.add_argument("--criterios", default="")
+    s.add_argument("--teto-tokens", dest="teto_tokens", default=None)
+    s = t.add_parser("validate")
+    s.add_argument("--id", required=True)
+    s.add_argument("--criterios", default="")
+    s.add_argument("--estrito", action="store_true")
     s = t.add_parser("close")
     s.add_argument("--id", required=True)
     s.add_argument("--artifact", default="")
@@ -122,6 +136,7 @@ def _task_cli(fn, state: str, **kw) -> dict:
 def _executar(a: argparse.Namespace) -> dict:
     state = a.state or paths.state_path()
     led = a.ledger or paths.ledger_path()
+    ledger.ATOR_CORRENTE = a.ator or "desconhecido"
     if a.grupo == "open":
         return espinha.open_session(state, ledger, led, a.session, a.client)
     if a.grupo == "project":
@@ -136,8 +151,8 @@ def _executar(a: argparse.Namespace) -> dict:
         return obj
     if a.grupo == "graph":
         if a.acao == "read":
-            return grafo_gate.registrar_leitura(ledger, a.session, a.path, a.command, a.cwd)
-        return grafo_gate.checar(ledger, a.session, a.tool, a.path, a.cwd, a.host, a.transcript)
+            return grafo_gate.registrar_leitura(ledger, a.session, a.path, a.command, a.cwd, a.ator)
+        return grafo_gate.checar(ledger, a.session, a.tool, a.path, a.cwd, a.host, a.transcript, a.ator)
     # grupo == task
     import task as task_cli  # import tardio (bin/task.py: open/close com fatiamento e recibo)
     if a.acao == "open":
@@ -152,6 +167,11 @@ def _executar(a: argparse.Namespace) -> dict:
         return _task_cli(task_cli.cmd_close, state, id=a.id, artifact=a.artifact, veredito=a.veredito,
                          root_cause=a.root_cause, criterio_reprovado=a.criterio_reprovado, ledger=led,
                          studio_root=a.studio_root, licao=a.licao)
+    if a.acao == "phase":
+        return _task_cli(task_cli.cmd_phase, state, id=a.id, para=a.para, atalho=a.atalho, estrito=a.estrito, ledger=led,
+                         criterios=a.criterios, teto_tokens=a.teto_tokens)
+    if a.acao == "validate":
+        return _task_cli(task_cli.cmd_validate, state, id=a.id, criterios=a.criterios, estrito=a.estrito, ator=a.ator, ledger=led)
     if a.acao == "retire":
         return _task_cli(task_cli.cmd_retire, state, id=a.id, motivo=a.motivo, nota=a.nota)
     if a.acao == "pending":

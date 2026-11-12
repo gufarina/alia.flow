@@ -34,7 +34,25 @@ protocolo ja falhou no passo DELEGA.
    restricoes, squad e `codePath` moram no `client.md` e nunca se repetem embaixo.
 2. **REGISTRA** - a Task no estado (`studio/state.json`) **antes** de delegar. *Sem registro = nao aconteceu.*
 3. **DELEGA** - ao Specialist **mais capaz** para a Task (roteamento por capacidade, abaixo). A Alia **nunca** executa dominio.
+   **Pacote (F3, TASK-956):** antes de delegar a Client com mapa, a Alia monta o pacote com
+   `python v2/bin/brief.py open ...` (brief + campo `mapa` com Summary, God Nodes e o hub da area, em fatia
+   ancorada, + teto de tokens + hash gravado em disco) e cola a `marca` devolvida (`[pacote:<hash>]`) no prompt
+   do Agent. O gancho confere a marca no disco e grava o recibo (fase `delegate`, por `agent_type`); com o recibo
+   a busca do Specialist naquele escopo e liberada. Sem marca em Client com mapa, so registra `delegacao_sem_pacote`.
 4. **MONITORA** - cobra progresso e o **Artifact** (evidencia). Sem avanco em 3 abordagens -> escala.
+   **VALIDATE (passo proprio antes do FECHA, F4).** O PLAN grava `criterios` (cada um com "como provar") e
+   `teto_tokens` no recibo da fase `plan` (R1 usa o atalho, com 1 criterio gerado do objetivo); os criterios vao
+   no pacote. `alia task validate --id T --criterios JSON` grava o veredito criterio a criterio (PASS ou FAIL, com
+   evidencia: sem evidencia nao passa) e o validador tem que ser OUTRO ator que o executor (o ator da F2 e
+   comparado; igual = evento `validador_igual_executor`, recusado com `--estrito`). Edit/Write da sessao principal
+   no codePath do Client durante o `execute` de tarefa delegada vira `orquestradora_no_dominio` e o VALIDATE
+   reprova. Custo do sub-agente soma na Task do pacote/recibo; acima do teto: `teto_estourado`. `close` sem
+   veredito registra `fechou_sem_veredito` (modo sombra: registra, nao bloqueia).
+   **REPORT fecha o loop (F5).** Ao ir para `report` (e no `close`), FAIL no validate, `teto_estourado`,
+   `orquestradora_no_dominio` ou recusa de trava gravam uma LICAO por Client (`<ledger>.licoes.json`: o que falhou,
+   causa, trava ou "nenhuma", status). O ANALYZE da proxima tarefa do Client a recebe (pacote e recibo de analyze);
+   `plan` sem citar o id (`LIC-001`) registra `licao_ignorada` (sombra). `alia task licao-fechar` exige o nome da prova
+   ou trava que a cobre. O RSI le o registro (`rsi_reincidencia.py --licoes`): motivo repetido = reincidencia.
 5. **FECHA** - status `done` + Artifact + Gate PASS + Memory + **registro no ledger** (`alia task close`,
  a CLI unica da espinha: Cliente/Projeto/Tarefa + veredito; contrato em
  `v2/CONTRACTS.md` (secao "Contrato da espinha"); `register-task.ps1` vira so wrapper
@@ -44,7 +62,9 @@ protocolo ja falhou no passo DELEGA.
  custo nao e informado, o `alia task close` preenche a partir dos transcripts - nunca
  fica em branco. O registro NAO e opcional nem depende de lembrar - e parte do FECHA: sem
    ele a Task nao fecha e nao vira KPI. A Alia informa ao operador o custo por especialista em
-   UMA linha no fechamento, sem ser perguntada. *Sem Artifact = nao fechou. Sem registro = nao aconteceu.*
+   UMA linha no fechamento, sem ser perguntada. Relato que pede leitura ou aprovacao do operador
+   (plano, revisao, relatorio, comparacao) sai como pagina HTML: `skills/pagina-para-o-operador`.
+   *Sem Artifact = nao fechou. Sem registro = nao aconteceu.*
 
 Os cinco passos sao o ciclo de vida que `studio/state.json` grava por Task. Os nomes sao contrato:
 o estado e os exemplos dependem deles.

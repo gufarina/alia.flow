@@ -38,6 +38,104 @@ TRANSICOES_VALIDAS = {
 
 MOTIVOS_RETIRADA = ("superada", "abandonada")
 
+# Fases do loop (F1, TASK-956). Os 5 nomes do protocolo seguem contrato (CONTRACTS.md, mapeamento 5 -> 7).
+FASES = ("analyze", "plan", "assemble", "delegate", "execute", "validate", "report")
+
+
+def checar_ordem(task: dict, para: str, atalho: bool = False) -> Optional[str]:
+    """Ordem das fases, so codigo (sem modelo). Devolve o motivo da recusa ou None se a transicao e
+    legal: tem que ser a PROXIMA fase (Task sem fase = antes de analyze). `atalho` (analyze ->
+    delegate pulando plan e assemble) so vale para risco R1."""
+    if para not in FASES:
+        return f"fase desconhecida: {para}"
+    atual = task.get("fase")
+    i_atual = FASES.index(atual) if atual in FASES else -1
+    i_para = FASES.index(para)
+    if atalho:
+        if task.get("risco") != "R1":
+            return "atalho (plan e assemble de uma linha) so vale para risco R1"
+        if atual != "analyze" or para != "delegate":
+            return "atalho so vale de analyze para delegate"
+        return None
+    if i_para != i_atual + 1:
+        return f"fora de ordem: de {atual or 'sem fase'} para {para} (proxima legal: {FASES[i_atual + 1] if i_atual + 1 < len(FASES) else 'nenhuma'})"
+    return None
+
+
+def normalizar_criterios(lista) -> list[dict]:
+    """F4 (PLAN): criterios verificaveis. Cada item `{criterio, como_provar}` (os dois em texto, nao vazios);
+    o motor carimba o `id` (c1, c2...) que o VALIDATE usa para julgar um por um."""
+    if not isinstance(lista, list) or not lista:
+        raise TaskError("criterios precisa ser uma lista nao vazia", regra="criterios_invalidos")
+    out = []
+    for i, c in enumerate(lista, 1):
+        crit = (c.get("criterio") if isinstance(c, dict) else None)
+        prova = (c.get("como_provar") if isinstance(c, dict) else None)
+        if not (isinstance(crit, str) and crit.strip() and isinstance(prova, str) and prova.strip()):
+            raise TaskError(f"criterio {i} precisa de `criterio` e `como_provar` (texto)", regra="criterio_sem_como_provar", indice=i)
+        out.append({"id": f"c{i}", "criterio": crit.strip(), "como_provar": prova.strip()})
+    return out
+
+
+def criterios_do_objetivo(objetivo: str) -> list[dict]:
+    """Atalho R1: um criterio unico gerado do objetivo (em codigo, sem modelo)."""
+    return [{"id": "c1", "criterio": f"Objetivo atendido: {(objetivo or '').strip()}",
+             "como_provar": "artifact existe em disco e o resultado confere com o objetivo", "origem": "gerado_r1"}]
+
+
+def normalizar_teto(valor) -> Optional[int]:
+    if valor in (None, "", 0):
+        return None
+    try:
+        n = int(valor)
+    except (TypeError, ValueError):
+        raise TaskError("teto_tokens precisa ser inteiro positivo", regra="teto_invalido", recebido=str(valor))
+    if n <= 0:
+        raise TaskError("teto_tokens precisa ser inteiro positivo", regra="teto_invalido", recebido=str(valor))
+    return n
+
+
+def executores_da_tarefa(task_id: str, events: list[dict]) -> set[str]:
+    """Atores que EXECUTARAM a Task, so de evento do motor: sub-agente (`agent_type:agent_id` do post_agent) e a
+    sessao principal quando ela editou no dominio (`orquestradora_no_dominio`)."""
+    out: set[str] = set()
+    for ev in events:
+        if ev.get("task_id") != task_id:
+            continue
+        if ev.get("event") == "post_agent" and ev.get("agent_id"):
+            out.add(f"{ev.get('agent_type')}:{ev['agent_id']}" if ev.get("agent_type") else str(ev["agent_id"]))
+        elif ev.get("event") == "orquestradora_no_dominio":
+            out.add("principal")
+    return out
+
+
+def validar_veredito(task: dict, avaliados, n_orquestradora: int = 0) -> dict:
+    """F4 (VALIDATE): veredito critério por critério. Todo criterio do PLAN tem que ser julgado (PASS ou FAIL) e
+    todo julgamento leva EVIDENCIA - criterio sem evidencia nao passa (a validacao e recusada). Edicao da sessao
+    principal no dominio da tarefa delegada reprova o conjunto."""
+    criterios = task.get("criterios") or []
+    if not criterios:
+        raise TaskError("Task sem criterios: o PLAN nao gravou o que sera medido", regra="validate_sem_criterios", id=task.get("id"))
+    if not isinstance(avaliados, list):
+        raise TaskError("criterios do validate precisa ser lista de {id, veredito, evidencia}", regra="validate_formato")
+    por_id = {a.get("id"): a for a in avaliados if isinstance(a, dict)}
+    julgados = []
+    for c in criterios:
+        a = por_id.get(c["id"])
+        if a is None:
+            raise TaskError(f"criterio {c['id']} nao foi avaliado", regra="criterio_nao_avaliado", criterio=c["id"])
+        if a.get("veredito") not in ("PASS", "FAIL"):
+            raise TaskError(f"criterio {c['id']}: veredito precisa ser PASS ou FAIL", regra="criterio_veredito_invalido", criterio=c["id"])
+        ev = a.get("evidencia")
+        if not (isinstance(ev, str) and len(ev.strip()) >= 3):
+            raise TaskError(f"criterio {c['id']} sem evidencia nao passa", regra="criterio_sem_evidencia", criterio=c["id"])
+        julgados.append({"id": c["id"], "criterio": c["criterio"], "veredito": a["veredito"], "evidencia": ev.strip()})
+    ok = all(j["veredito"] == "PASS" for j in julgados) and n_orquestradora == 0
+    out = {"veredito": "PASS" if ok else "FAIL", "criterios": julgados}
+    if n_orquestradora:
+        out["orquestradora_no_dominio"] = n_orquestradora
+    return out
+
 
 class TaskError(Exception):
     """Erro de dominio da entidade Task. `extra` vira campos soltos no JSON de erro (o
@@ -182,6 +280,8 @@ def abrir(brief: dict, clients_validos: list[str], projetos_cadastrados: dict, b
         "risco": resultado["risco"],
         "gatilhos": resultado["gatilhos"],
         "modo": resultado["modo"],
+        "fase": FASES[0],
+        "recibos": [{"fase": FASES[0], "origem": "task_open"}],
     }
     if brief.get("coordenacao") is True:
         task["coordenacao"] = True  # unica forma de o specialist "alia" ser acionado (alia task dispatch)

@@ -40,6 +40,8 @@ import slice as slice_mod  # noqa: E402  (v2/flow/slice.py - so pure/stdlib, nao
 sys.path.insert(0, os.path.join(V2, "lib"))
 import frescor  # noqa: E402  (TASK-856: campo "conhecimento" do brief, so leitura - nunca decide)
 import paths as _paths  # noqa: E402
+import licoes as _licoes  # noqa: E402  (F5: licoes abertas do Client no pacote)
+import pacote  # noqa: E402  (F3: pacote = brief + trecho do mapa + hash)
 
 TETO_LINHAS = 120
 TETO_EMBUTIR_BYTES = 2048
@@ -103,6 +105,7 @@ def _resolve_fatia(raw: str, repo_root: str) -> dict:
 
 
 def cmd_open(args: argparse.Namespace) -> dict:
+    task_do_pacote = None
     if args.brief:
         try:
             raw_brief = json.loads(args.brief)
@@ -117,6 +120,7 @@ def cmd_open(args: argparse.Namespace) -> dict:
             return _err("Task nao encontrada", id_recebido=args.id,
                         ids_abertos=[t.get("id") for t in state.get("tasks", []) if t.get("status") == "open"])
         brief = _brief_from_task(task)
+        task_do_pacote = task  # F4: criterios e teto da tarefa entram no pacote
         # TASK-812 item B: fatia que depende da anterior so abre brief depois do Gate da
         # anterior dar PASS (slice.pode_comecar_fatia) - le so o que a propria Task ja carrega
         # (fatia_id, fatia_de), nunca importa risk.py/ledger.py (desacoplamento de proposito).
@@ -154,6 +158,22 @@ def cmd_open(args: argparse.Namespace) -> dict:
         return _err("fatia recusada - brief nao abre pela metade", recusadas=recusadas)
 
     resultado_final = _ok(brief=brief, fatias=fatias)
+    # F4 (PLAN -> pacote): o especialista sabe contra o que sera medido. teto_tokens (do trecho do mapa) e outro
+    # campo; o teto da TAREFA vai em `teto_tokens_tarefa`.
+    tp = task_do_pacote
+    if tp:
+        resultado_final["task_id"] = tp.get("id")
+        if tp.get("criterios"):
+            resultado_final["criterios"] = tp["criterios"]
+        if tp.get("teto_tokens"):
+            resultado_final["teto_tokens_tarefa"] = tp["teto_tokens"]
+    if brief.get("client"):  # F5: licoes abertas do Client (so id, titulo e causa)
+        try:
+            ab = _licoes.resumo(_licoes.abertas(_paths.ledger_path(), brief["client"], exceto_task=(tp or {}).get("id") or ""))
+            if ab:
+                resultado_final["licoes_abertas"] = ab
+        except Exception:
+            pass
     # TASK-856: aviso de conhecimento velho no brief - so quando o veredito e VELHO (divida no
     # prazo cala aqui tambem, igual ao aviso da sessao). Falha do
     # frescor (Client sem pasta, estudio sem state.json) nunca derruba o brief.
@@ -164,6 +184,27 @@ def cmd_open(args: argparse.Namespace) -> dict:
                 resultado_final["conhecimento"] = frescor.linha_humana(resultado_frescor)
         except Exception:
             pass
+    # F3 (TASK-956): ASSEMBLE. Client com mapa => o brief vira PACOTE: trecho do mapa (campo `mapa`), teto de
+    # tokens, hash gravado em disco. Sem o campo `mapa`, o pacote e recusado.
+    if brief.get("client"):
+        achado = None
+        try:
+            achado = pacote.achar_mapa(str(brief["client"]))
+        except Exception:
+            achado = None
+        if achado:
+            area = f"{brief.get('objetivo') or ''} {brief.get('paths') or ''}"
+            trecho = pacote.montar_trecho(achado["mapa"], area)
+            if trecho:
+                trecho["escopo"] = achado["escopo"]
+                resultado_final["mapa"] = trecho
+            resultado_final["teto_tokens"] = pacote.TETO_TOKENS
+            motivo = pacote.validar(resultado_final, True)
+            if motivo:
+                return _err(motivo, client=brief["client"], escopo=achado["escopo"])
+            resultado_final["escopo"] = achado["escopo"]
+            resultado_final = pacote.gravar(resultado_final)
+            resultado_final["marca"] = pacote.marca(resultado_final["hash"])
     return resultado_final
 
 

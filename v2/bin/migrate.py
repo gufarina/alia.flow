@@ -39,7 +39,7 @@ SETTINGS_HOOKS = {
                 "matcher": "Write|Edit|NotebookEdit|Bash|PowerShell|Agent|Task|Grep|Glob",
                 "hooks": [{
                     "type": "command",
-                    "command": "python \"${CLAUDE_PROJECT_DIR}/v2/hooks/dispatch.py\"",
+                    "command": "python -s \"${CLAUDE_PROJECT_DIR}/v2/hooks/dispatch.py\"",
                     "timeout": 10,
                 }],
             }
@@ -49,7 +49,7 @@ SETTINGS_HOOKS = {
                 "matcher": "Agent|Task",
                 "hooks": [{
                     "type": "command",
-                    "command": "python \"${CLAUDE_PROJECT_DIR}/v2/hooks/dispatch.py\"",
+                    "command": "python -s \"${CLAUDE_PROJECT_DIR}/v2/hooks/dispatch.py\"",
                     "timeout": 10,
                 }],
             }
@@ -59,7 +59,7 @@ SETTINGS_HOOKS = {
                 "matcher": "",
                 "hooks": [{
                     "type": "command",
-                    "command": "python \"${CLAUDE_PROJECT_DIR}/v2/hooks/dispatch.py\"",
+                    "command": "python -s \"${CLAUDE_PROJECT_DIR}/v2/hooks/dispatch.py\"",
                     "timeout": 10,
                 }],
             }
@@ -69,7 +69,7 @@ SETTINGS_HOOKS = {
                 "matcher": "",
                 "hooks": [{
                     "type": "command",
-                    "command": "python \"${CLAUDE_PROJECT_DIR}/v2/hooks/dispatch.py\"",
+                    "command": "python -s \"${CLAUDE_PROJECT_DIR}/v2/hooks/dispatch.py\"",
                     "timeout": 10,
                 }],
             }
@@ -79,7 +79,7 @@ SETTINGS_HOOKS = {
                 "matcher": "startup|resume|compact",
                 "hooks": [{
                     "type": "command",
-                    "command": "python \"${CLAUDE_PROJECT_DIR}/v2/hooks/dispatch.py\"",
+                    "command": "python -s \"${CLAUDE_PROJECT_DIR}/v2/hooks/dispatch.py\"",
                     "timeout": 10,
                 }],
             }

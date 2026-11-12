@@ -145,9 +145,9 @@ def collect_script(path: str) -> tuple[int, str, float]:
 # run_proofs ganha a CPU na disputa e continua tudo em paralelo (tempo total preservado).
 _BAIXA = 0x00004000  # BELOW_NORMAL_PRIORITY_CLASS (Windows; noutros SO a flag e ignorada)
 _start_script(os.path.join(HERE, "run_proofs.py"), extra={"RUN_PROOFS_RELOGIO": "adiado"})  # relogio roda isolado (relogio.py)
-for _n in ("test_task.py", "test_gate.py", "test_migrate.py", "test_rsi_reincidencia.py", "test_rsi_decisao.py",
+for _n in ("test_task.py", "test_ator.py", "test_gate.py", "test_migrate.py", "test_rsi_reincidencia.py", "test_rsi_decisao.py",
            "test_memoria_check.py", "test_frescor_divida.py", "test_grafo.py", "test_espinha.py", "test_ciclo.py",
-           "test_layout.py"):
+           "test_layout.py", "test_pacote.py", "test_validate.py", "test_licoes.py"):
     # test_grafo chama `python -m graphify` (pacote instalado no site do USUARIO): so ele mantem o site
     _start_script(os.path.join(HERE, _n), baixa=True, extra={"PYTHONNOUSERSITE": ""} if _n == "test_grafo.py" else None)
 for _n in ("test_risk.py", "test_slice.py"):

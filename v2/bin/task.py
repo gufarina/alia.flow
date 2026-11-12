@@ -20,6 +20,9 @@ close:   exige --artifact (o que resolve o criterio de aceite), --veredito
          gate_check para este task_id) - o texto digitado sozinho nao fecha mais. Soma
          custo pelo ledger (eventos post_agent com este task_id). Task type == "correcao"
          sem --root-cause e erro. Task done nao reabre por cima.
+phase:   (F1, TASK-956) avanca a fase da Task em ordem; recibo vem do evento do ledger. Sombra por
+         padrao (so registra phase_shadow), --estrito recusa fora de ordem.
+validate: (F4, TASK-956) veredito critério a critério por ator DIFERENTE do executor; sombra por padrao.
 context: le a Task pelo id e devolve o registro (a continuidade) sem mutar nada.
 
 So biblioteca padrao. UTF-8 explicito. Saida sempre 1 objeto JSON em stdout; exit 0 em
@@ -40,7 +43,10 @@ sys.path.insert(0, os.path.join(V2, "lib"))
 import ledger  # noqa: E402  (v2/lib/ledger.py)
 import frescor  # noqa: E402  (v2/lib/frescor.py, recibo de conhecimento)
 import espinha  # noqa: E402  (v2/lib/espinha.py - trava, gravar atomico, Recusa)
+import trava  # noqa: E402  (v2/lib/trava.py - sidecar da Task que o gancho le)
+import pacote  # noqa: E402  (v2/lib/pacote.py - codePath do Client)
 import paths  # noqa: E402  (v2/lib/paths.py - resolvedor unico de ledger/Task corrente)
+import licoes  # noqa: E402  (v2/lib/licoes.py - F5, licoes por Client)
 import task_model  # noqa: E402  (v2/lib/task_model.py - a entidade Task)
 import slice as slice_mod  # noqa: E402  (v2/flow/slice.py - fatiar tarefa grande, TASK-812 B)
 
@@ -166,12 +172,23 @@ def _open(args: argparse.Namespace) -> dict:
     erros = espinha.validar_task_nova(new_task)  # C4: o schema da Task nova roda em producao, nao so no teste
     if erros:
         return _err("task nova fora do schema", regra="schema_invalido", erros=erros)
+    lic = _licoes_no_open(new_task, args)  # F5: ANALYZE carrega as licoes abertas do Client (recibo de analyze)
+    if lic.get("licoes_abertas"):
+        new_task["recibos"][0]["licoes"] = [l["id"] for l in lic["licoes_abertas"]]
     state.setdefault("tasks", []).append(new_task)
     _save_state(args.state, state)
     # Task corrente da sessao (lib/paths.py): o que hooks/dispatch.py le no lugar do
     # ALIA_TASK_ID que nunca era definido (achado da revisao independente).
     paths.write_current_task(task_id, session_id=args.session or None)
-    return _ok(task=new_task)
+    return _ok(task=new_task, **lic)
+
+
+def _licoes_no_open(task: dict, args: argparse.Namespace) -> dict:
+    try:
+        ab = licoes.resumo(licoes.abertas(getattr(args, "ledger", "") or paths.ledger_path(), task.get("client") or ""))
+    except Exception:
+        ab = []
+    return {"licoes_abertas": ab} if ab else {}
 
 
 def _raiz_do_recibo(args: argparse.Namespace) -> str:
@@ -259,6 +276,10 @@ def _close(args: argparse.Namespace) -> dict:
             # Client sem pasta na raiz achada: nao bloqueia, mas fica gravado (auditavel depois)
             task_fechada["recibo_conhecimento"] = {"veredito": "SEM_PASTA", "raiz": raiz_estudio, "quando": _now()}
 
+    if not task.get("validacao"):  # F4: close sem recibo de validate. SOMBRA: registra, nao recusa
+        ledger.append_event(ledger_path, {"event": "fechou_sem_veredito", "task_id": args.id,
+                                          "veredito_digitado": args.veredito})
+        task_fechada["fechou_sem_veredito"] = True
     task_fechada["closed_at"] = _now()
     task_fechada["tokens"] = cost
     task_fechada["tokens_source"] = "ledger"
@@ -269,8 +290,10 @@ def _close(args: argparse.Namespace) -> dict:
     idx = tasks.index(task)
     tasks[idx] = task_fechada
     _save_state(args.state, state)
+    _espelhar(ledger_path, task_fechada)
     _licao_para_rsi(_raiz_do_recibo(args), task_fechada)
-    return _ok(task=task_fechada, custo_somado_do_ledger=cost)
+    criadas = licoes.registrar(ledger_path, task_fechada, events)  # F5: o REPORT fecha o loop
+    return _ok(task=task_fechada, licoes_registradas=[l["id"] for l in criadas], custo_somado_do_ledger=cost)
 
 
 def _licao_para_rsi(raiz: str, task: dict) -> None:
@@ -287,6 +310,151 @@ def _licao_para_rsi(raiz: str, task: dict) -> None:
             fh.write(json.dumps(linha, ensure_ascii=False) + "\n")
     except OSError:
         pass
+
+
+def _espelhar(ledger_path: str, task: dict) -> None:
+    """F4: o gancho (dispatch.py) NAO le o state.json; le este sidecar, que a CLI da espinha grava a cada mudanca
+    da Task: fase, aberta, Client, codePath e teto. Falha de escrita nunca desfaz a transicao."""
+    try:
+        cli = task.get("client") or ""
+        cp = pacote._codepath(os.path.join(paths.studio_root(), "clients", cli, "client.md")) if cli else ""
+        p = ledger_path + ".tarefas.json"
+        with trava.trava(p):
+            try:
+                with open(p, "r", encoding="utf-8") as fh:
+                    d = json.load(fh)
+                d = d if isinstance(d, dict) else {}
+            except (OSError, json.JSONDecodeError):
+                d = {}
+            d[task.get("id")] = {"fase": task.get("fase"), "aberta": task.get("status") in ("open", "review"),
+                                 "client": cli, "codepath": cp, "teto_tokens": task.get("teto_tokens")}
+            trava.gravar_atomico(p, json.dumps(d))
+    except Exception:
+        pass
+
+
+def cmd_phase(args: argparse.Namespace) -> dict:
+    """F1 (TASK-956): avanca a fase da Task. O recibo nasce AQUI, do evento que o motor grava no
+    ledger (phase_transition), nunca de texto do agente. Padrao = SOMBRA: nada bloqueia, a violacao
+    vira evento phase_shadow. --estrito (ou ALIA_FASE_MODO=estrito) recusa fora de ordem."""
+    estrito = bool(args.estrito) or os.environ.get("ALIA_FASE_MODO") == "estrito"
+    ledger_path = args.ledger or paths.ledger_path()
+    with espinha.com_trava(args.state):
+        state = _load_state(args.state)
+        tasks = state.get("tasks", [])
+        task = next((t for t in tasks if t.get("id") == args.id), None)
+        if task is None:
+            return _err("Task nao encontrada", regra="task_inexistente", id_recebido=args.id)
+        if task.get("status") not in ("open", "review"):
+            return _err("fase so avanca em Task open/review", regra="fase_task_fechada", status=task.get("status"))
+        motivo = task_model.checar_ordem(task, args.para, atalho=args.atalho)
+        base = {"task_id": args.id, "de": task.get("fase"), "para": args.para}
+        # F4 (PLAN): a transicao para plan grava criterios + teto no recibo. R1 (atalho) gera 1 criterio do objetivo.
+        vai_plan = args.para == "plan" or (args.atalho and not motivo)
+        criterios, teto = None, None
+        if vai_plan:
+            try:
+                bruto = getattr(args, "criterios", "") or ""
+                if bruto:
+                    criterios = task_model.normalizar_criterios(json.loads(bruto))
+                elif args.atalho:
+                    criterios = task_model.criterios_do_objetivo(task.get("title") or "")
+                teto = task_model.normalizar_teto(getattr(args, "teto_tokens", None))
+            except json.JSONDecodeError as exc:
+                return _err(f"--criterios nao e JSON valido: {exc}", regra="criterios_invalidos")
+            except task_model.TaskError as exc:
+                return _err(exc.msg, **{"regra": "task_invalida", **exc.extra})
+            if criterios is None and not task.get("criterios"):  # SOMBRA: so registra (F1 estrito segue valendo igual)
+                ledger.append_event(ledger_path, {"event": "plan_sem_criterios", **base})
+        if motivo and estrito:
+            ledger.append_event(ledger_path, {"event": "phase_refused", **base, "motivo": motivo})
+            return _err("fase recusada: " + motivo, regra="fase_fora_de_ordem", **base)
+        if motivo:
+            ledger.append_event(ledger_path, {"event": "phase_shadow", **base, "motivo": motivo, "teria_recusado": True})
+        nova = dict(task)
+        recibos = list(task.get("recibos") or [])
+        seq = [args.para]
+        if args.atalho and not motivo:  # risco baixo: plan e assemble viram recibo de uma linha, gerado em codigo
+            seq = ["plan", "assemble", args.para]
+        if vai_plan and task.get("client"):  # F5: plan que nao cita nenhuma licao aberta do Client. SOMBRA: so registra
+            ab = licoes.abertas(ledger_path, task["client"], exceto_task=args.id)
+            if ab and not licoes.citadas(ab, getattr(args, "criterios", "") or "", getattr(args, "plano", "") or ""):
+                ledger.append_event(ledger_path, {"event": "licao_ignorada", **base, "licoes_abertas": [l["id"] for l in ab],
+                                                  "modo": "sombra"})
+        if criterios:
+            nova["criterios"] = criterios
+        if teto:
+            nova["teto_tokens"] = teto
+        for fase in seq:
+            origem = "motor" if fase == args.para else "codigo_atalho_r1"
+            extra = {"criterios": len(nova.get("criterios") or []), "teto_tokens": nova.get("teto_tokens")} if fase == "plan" else {}
+            ev = ledger.append_event(ledger_path, {"event": "phase_transition", **base, "fase": fase, "origem": origem, **extra})
+            recibos.append({"fase": fase, "origem": origem, "ledger_ts": ev["ts"], "quando": _now(),
+                            **extra, **({"fora_de_ordem": True} if motivo else {})})
+        nova["fase"] = args.para
+        nova["recibos"] = recibos
+        tasks[tasks.index(task)] = nova
+        _save_state(args.state, state)
+        _espelhar(ledger_path, nova)
+        criadas = []
+        if args.para == "report":  # F5: licao estruturada se houve FAIL no validate, teto, orquestradora ou recusa de trava
+            criadas = licoes.registrar(ledger_path, nova, ledger.read_events(ledger_path) if os.path.exists(ledger_path) else [])
+        return _ok(task=nova, modo="estrito" if estrito else "sombra", teria_recusado=bool(motivo),
+                   licoes_registradas=[l["id"] for l in criadas])
+
+
+def cmd_validate(args: argparse.Namespace) -> dict:
+    """F4 (TASK-956): VALIDATE, passo proprio antes do FECHA. O validador (`--ator`, padrao o ator do processo ou
+    `principal`) tem que ser DIFERENTE de quem executou (atores do post_agent da Task + a sessao principal se ela
+    editou no dominio). SOMBRA: igual so registra `validador_igual_executor`; --estrito (ou ALIA_FASE_MODO=estrito)
+    recusa. O veredito e gravado criterio a criterio; criterio sem evidencia recusa."""
+    estrito = bool(getattr(args, "estrito", False)) or os.environ.get("ALIA_FASE_MODO") == "estrito"
+    ledger_path = args.ledger or paths.ledger_path()
+    ator = getattr(args, "ator", "") or ledger.ATOR_CORRENTE or ledger.ATOR_PRINCIPAL
+    try:
+        avaliados = json.loads(args.criterios or "[]")
+    except json.JSONDecodeError as exc:
+        return _err(f"--criterios nao e JSON valido: {exc}", regra="validate_formato")
+    with espinha.com_trava(args.state):
+        state = _load_state(args.state)
+        tasks = state.get("tasks", [])
+        task = next((t for t in tasks if t.get("id") == args.id), None)
+        if task is None:
+            return _err("Task nao encontrada", regra="task_inexistente", id_recebido=args.id)
+        if task.get("status") not in ("open", "review"):
+            return _err("validate so vale em Task open/review", regra="validate_task_fechada", status=task.get("status"))
+        events = ledger.read_events(ledger_path) if os.path.exists(ledger_path) else []
+        executores = task_model.executores_da_tarefa(args.id, events)
+        igual = ator in executores
+        if igual:
+            ledger.append_event(ledger_path, {"event": "validador_igual_executor", "task_id": args.id,
+                                              "validador": ator, "modo": "estrito" if estrito else "sombra"})
+            if estrito:
+                return _err("validador igual ao executor: o veredito precisa vir de outro ator",
+                            regra="validador_igual_executor", validador=ator, executores=sorted(executores))
+        n_orq = sum(1 for e in events if e.get("event") == "orquestradora_no_dominio" and e.get("task_id") == args.id)
+        try:
+            val = task_model.validar_veredito(task, avaliados, n_orq)
+        except task_model.TaskError as exc:
+            return _err(exc.msg, **{"regra": "task_invalida", **exc.extra})
+        val.update({"ator": ator, "validador_igual_executor": igual, "quando": _now()})
+        ev = ledger.append_event(ledger_path, {"event": "validate_verdict", "task_id": args.id, "ator": ator,
+                                               "veredito": val["veredito"], "criterios": val["criterios"]})
+        nova = dict(task)
+        nova["validacao"] = val
+        nova["recibos"] = list(task.get("recibos") or []) + [{"fase": "validate", "origem": "motor", "ledger_ts": ev["ts"],
+                                                              "quando": _now(), "ator": ator}]
+        if task.get("fase") == "execute":
+            nova["fase"] = "validate"
+        tasks[tasks.index(task)] = nova
+        _save_state(args.state, state)
+        _espelhar(ledger_path, nova)
+        return _ok(task=nova, modo="estrito" if estrito else "sombra", validador_igual_executor=igual)
+
+
+def cmd_licao_fechar(args: argparse.Namespace) -> dict:
+    """F5: fecha uma licao do Client; exige --evidencia (o nome da prova ou trava que a cobre)."""
+    return licoes.fechar(args.ledger or paths.ledger_path(), args.client, args.id, args.evidencia)
 
 
 def cmd_context(args: argparse.Namespace) -> dict:
@@ -326,6 +494,32 @@ def build_parser() -> argparse.ArgumentParser:
     p_retire.add_argument("--motivo", default="", help="superada|abandonada")
     p_retire.add_argument("--nota", default="")
     p_retire.set_defaults(func=cmd_retire)
+
+    p_phase = sub.add_parser("phase")
+    p_phase.add_argument("--id", required=True)
+    p_phase.add_argument("--para", required=True, help="analyze|plan|assemble|delegate|execute|validate|report")
+    p_phase.add_argument("--atalho", action="store_true", help="risco R1: analyze -> delegate com plan/assemble de uma linha")
+    p_phase.add_argument("--estrito", action="store_true", help="recusa fora de ordem (padrao: sombra, so registra)")
+    p_phase.add_argument("--criterios", default="", help='plan: JSON [{"criterio":..., "como_provar":...}]')
+    p_phase.add_argument("--plano", default="", help="plan: texto do plano (citar ids de licao aberta, ex. LIC-001)")
+    p_phase.add_argument("--teto-tokens", dest="teto_tokens", default=None, help="plan: teto de tokens da tarefa")
+    p_phase.add_argument("--ledger", default="")
+    p_phase.set_defaults(func=cmd_phase)
+
+    p_lf = sub.add_parser("licao-fechar")
+    p_lf.add_argument("--client", required=True)
+    p_lf.add_argument("--id", required=True, help="id da licao (LIC-001)")
+    p_lf.add_argument("--evidencia", default="", help="o nome da prova ou trava que cobre a licao")
+    p_lf.add_argument("--ledger", default="")
+    p_lf.set_defaults(func=cmd_licao_fechar)
+
+    p_val = sub.add_parser("validate")
+    p_val.add_argument("--id", required=True)
+    p_val.add_argument("--criterios", default="", help='JSON [{"id":"c1","veredito":"PASS|FAIL","evidencia":"..."}]')
+    p_val.add_argument("--ator", default="", help="quem valida (padrao: ator do processo ou principal)")
+    p_val.add_argument("--estrito", action="store_true", help="recusa validador igual ao executor (padrao: sombra)")
+    p_val.add_argument("--ledger", default="")
+    p_val.set_defaults(func=cmd_validate)
 
     p_context = sub.add_parser("context")
     p_context.add_argument("--id", required=True)

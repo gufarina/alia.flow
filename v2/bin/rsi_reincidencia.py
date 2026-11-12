@@ -14,6 +14,7 @@ posterior = PENDENTE (nao reprova: ainda nao ha o que comparar).
 
 Uso: python rsi_reincidencia.py [--root RAIZ_DO_ESTUDIO] [--check]
 --check sai 1 se algum aprendizado reincide. So biblioteca padrao.
+--licoes <ledger>.licoes.json: tambem le o registro de licoes da espinha (F5).
 """
 from __future__ import annotations
 
@@ -22,6 +23,8 @@ import glob
 import os
 import re
 import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib"))
 
 _MOTIVO_RE = re.compile(
     r"^motivated_by:[ ]*(patterns-[0-9]{4}-[0-9]{2}-[0-9]{2})[.]md[ ]*[|][ ]*([^ ]+)[ ]+-[ ]+([0-9]+)[ ]+sess", re.M)
@@ -72,11 +75,25 @@ def avaliar(root: str) -> list[dict]:
     return res
 
 
+def licoes_reincidentes(arquivo: str) -> list[dict]:
+    """F5 (TASK-956): le o registro de licoes por Client (<ledger>.licoes.json, lib/licoes.py). Mesmo motivo 2+
+    vezes no Client = reincidencia; `trava_nao_fez_efeito` = a licao foi FECHADA com uma trava e o motivo voltou."""
+    import json
+    import licoes
+    with open(arquivo, "r", encoding="utf-8") as fh:
+        return licoes.reincidencias(json.load(fh))
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", default=os.getcwd())
     ap.add_argument("--check", action="store_true")
+    ap.add_argument("--licoes", default="", help="registro de licoes (<ledger>.licoes.json): reincidencia por Client")
     a = ap.parse_args()
+    reinc = licoes_reincidentes(a.licoes) if a.licoes and os.path.isfile(a.licoes) else []
+    for r in reinc:
+        print(f"[LICAO] {r['client']}: {r['motivo']} {r['n']}x {r['ids']}"
+              + (" (REINCIDE: a trava da licao fechada nao segurou)" if r["trava_nao_fez_efeito"] else ""))
     res = avaliar(a.root)
     for r in res:
         if r["veredito"] == "PENDENTE":
@@ -87,7 +104,7 @@ def main() -> int:
     if not res:
         print("nenhum aprendizado registrado")
     falhas = [r for r in res if r["veredito"] == "FAIL"]
-    return 1 if (a.check and falhas) else 0
+    return 1 if (a.check and (falhas or any(r["trava_nao_fez_efeito"] for r in reinc))) else 0
 
 
 if __name__ == "__main__":

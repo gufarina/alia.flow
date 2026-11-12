@@ -18,6 +18,26 @@ testado na instancia viva (a instancia aplicada) antes de fechar. Um update = um
 reversivel. Fluxo: alterar engine -> bump VERSION -> entrada no CHANGELOG -> smoke-test-studio
 ALL GREEN -> tag.
 
+## [2.1.11] - 2026-11-11
+
+A 2.1.11 saiu em 11/11 e trouxe 5 mudanças:
+
+- A Task agora carrega a fase do loop (`analyze`, `plan`, `assemble`, `delegate`, `execute`, `validate`, `report`) e uma lista de recibos, e o comando novo `alia task phase` avança a fase. O recibo é gravado pelo motor a partir do evento `phase_transition` no ledger, nunca por texto do agente, e a ordem é imposta em código, sem modelo. Nesta etapa o modo é sombra: nada bloqueia, e a transição fora de ordem só grava `phase_shadow` no ledger com o que teria sido recusado; com `--estrito` ela é recusada. Risco R1 pode usar `--atalho` (plan e assemble viram recibo de uma linha gerado em código). Task antiga, sem fase, abre e fecha como antes. Os 5 nomes do protocolo não mudam; o mapeamento 5 -> 7 está em `v2/CONTRACTS.md`.
+
+- Cada trava agora sabe quem age (F2, TASK-956). O ator vem só do payload do gancho (`agent_id` e `agent_type`; sem eles é a sessão principal) e a chave das travas passa a ser sessão mais ator: mapa lido pelo grafo, teto de sub-agentes, delegação e espinha. Um especialista não herda a leitura do mapa de outro nem da sessão principal, e cada ator tem o próprio contador. Os eventos do ledger ganham o campo `ator`, então o ledger passa a dizer quem foi barrado. Host que não informa identidade (matriz `identidade: false`) recebe aviso e o evento `furo_identidade`, nunca bloqueio às cegas. Nenhuma trava lê transcript de sub-agente. `alia task phase` e a opção global `--ator` entram na CLI `alia`. O gancho passa a rodar com `python -s` (tira o site-packages do usuário do caminho; o despachante só usa a biblioteca padrão), no settings do motor, da release e no `migrate.py`, que regrava o settings a cada `update-engine`.
+
+- O pacote do especialista (F3, TASK-956). `brief.py open` de um Client com mapa agora monta um pacote: o brief mais o trecho do mapa (Summary, God Nodes e o hub da área, no teto de 120 linhas e de tokens), com hash gravado em disco; sem o campo `mapa` o pacote é recusado. O prompt do Agent leva `[pacote:<hash>]`, o gancho confere e grava o recibo (fase `delegate`, por `agent_type`, porque o `agent_id` só nasce depois do spawn) e a trava libera a busca do especialista com recibo. Sem pacote só registra `delegacao_sem_pacote` (modo sombra). Volta também o teto global de 40 sub-agentes por sessão, somando todos os atores.
+
+- VALIDATE vira passo próprio e o custo por tarefa passa a ser gravado (F4, TASK-956). O PLAN (`alia task phase --para plan --criterios JSON --teto-tokens N`) grava `criterios` verificáveis (cada um com "como provar") e `teto_tokens` no recibo; risco R1 usa o atalho com um critério gerado do objetivo; os critérios entram no pacote. O comando novo `alia task validate` grava o veredito critério a critério (PASS ou FAIL, sempre com evidência; critério sem evidência não passa) e compara o ator da F2: validador igual ao executor registra `validador_igual_executor` (recusa com `--estrito`). O `close` sem veredito registra `fechou_sem_veredito` (modo sombra). No `SubagentStop`, o custo do sub-agente é somado à Task do pacote ou do recibo e, acima do `teto_tokens`, grava `teto_estourado`. Edit ou Write da sessão principal no codePath do Client durante o `execute` de uma tarefa delegada grava `orquestradora_no_dominio` (sombra) e o VALIDATE reprova. Prova: `v2/proof/test_validate.py`.
+
+- O REPORT fecha o loop (F5, TASK-956). Quando a tarefa teve FAIL no validate, `teto_estourado`, `orquestradora_no_dominio` ou recusa de trava, a passagem para `report` (e o `close`) grava uma lição estruturada no registro do Client (`<ledger>.licoes.json`, fora do `state.json`, que o gancho não lê): o que falhou, a causa, a trava instalada (ou "nenhuma") e o status. Tarefa nova do mesmo Client recebe as lições abertas (id, título e causa) no pacote e no recibo de analyze; o `plan` que não cita nenhuma delas (`--plano` ou critérios, pelo id `LIC-001`) registra `licao_ignorada`, em modo sombra. Fechar uma lição (`alia task licao-fechar`) exige o nome da prova ou trava que a cobre. `rsi_reincidencia.py --licoes` lê o registro e aponta o motivo que voltou. Prova: `v2/proof/test_licoes.py`.
+
+## [2.1.10] - 2026-11-11
+
+A 2.1.10 saiu em 11/11 e trouxe 1 mudança:
+
+- Nova skill `pagina-para-o-operador`: todo relato que pede leitura ou aprovação do operador (plano, revisão, relatório, comparação) vira página HTML animada e em linguagem leiga, vestida com o `DESIGN.md` do Client (ou do studio, ou da base), com números separados em garantido e meta, movimento parado sob reduced-motion e conferência em três larguras antes de entregar. Vem com uma base genérica (`base/referencia-generica.html`) e uma linha de ligação no FECHA de `engine/orchestration.md`; os 5 passos não mudam de nome.
+
 ## [2.1.9] - 2026-10-02
 
 A 2.1.9 saiu em 02/10 e trouxe 1 mudança:

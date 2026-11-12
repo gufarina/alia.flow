@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Exemplo: um fluxo de pedidos em loop</title>
+<!-- BASE GENÉRICA. Todo o conteúdo abaixo é exemplo neutro (um fluxo de pedidos de uma loja fictícia).
+     Troque textos, números e passos pelo assunto real. Mantenha estrutura, acabamento e motion.
+     Cores e fontes são a roupa padrão: o DESIGN.md do Client (ou do studio) vence quando existir. -->
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600&family=Geist+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#0d0c12;--bg2:#121119;--card:#17161f;--card2:#1d1b27;--line:rgba(238,240,245,.08);--line2:rgba(238,240,245,.14);
+  --ice:#eef0f5;--mut:#8f8c9e;--dim:#5f5c6e;--violet:#9b7bff;--violet2:#c7b6ff;--orange:#ff8a3d;
+  --r:22px;--r2:14px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--ice);font:400 17px/1.6 "Geist",system-ui,sans-serif;-webkit-font-smoothing:antialiased;letter-spacing:-.005em}
+.wrap{max-width:1160px;margin:0 auto;padding:0 24px}
+.eyebrow{font:500 12px/1 "Geist Mono",monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--mut)}
+.serif{font-family:"Instrument Serif",serif;font-style:italic;font-weight:400;letter-spacing:-.01em}
+code{font:400 .86em "Geist Mono",monospace;color:var(--violet2);background:rgba(155,123,255,.1);padding:1px 6px;border-radius:6px}
+
+/* hero */
+.hero{padding:96px 0 72px;position:relative;overflow:hidden}
+.hero:before{content:"";position:absolute;inset:-20% -10% auto auto;width:720px;height:720px;border-radius:50%;
+  background:radial-gradient(closest-side,rgba(155,123,255,.18),transparent 70%);pointer-events:none}
+.hero h1{font:300 clamp(44px,7.2vw,96px)/.98 "Geist";letter-spacing:-.045em;margin:22px 0 28px;max-width:14ch}
+.hero h1 b{font-weight:600}
+.hero h1 .serif{color:var(--violet2)}
+.lede{font-size:20px;line-height:1.55;color:#c9c7d3;max-width:62ch}
+.meta{display:flex;flex-wrap:wrap;gap:10px;margin-top:36px}
+.pill{border:1px solid var(--line2);border-radius:999px;padding:8px 14px;font:500 13px "Geist Mono";color:var(--mut)}
+.pill b{color:var(--ice);font-weight:500}
+
+section{padding:88px 0;border-top:1px solid var(--line)}
+h2{font:300 clamp(32px,4.4vw,56px)/1.04 "Geist";letter-spacing:-.04em;margin:16px 0 20px;max-width:20ch}
+h2 b{font-weight:600}
+.sub{color:var(--mut);max-width:64ch;font-size:18px}
+
+/* tldr */
+.tldr{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:8px}
+.tl{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:28px}
+.tl .k{font:500 12px "Geist Mono";letter-spacing:.12em;text-transform:uppercase;color:var(--violet2)}
+.tl p{margin-top:12px;color:#d6d4de}
+.tl.hot{background:linear-gradient(180deg,#1f1a33,#17161f)}
+
+/* loop */
+.loopgrid{display:grid;grid-template-columns:1.05fr .95fr;gap:28px;align-items:center;margin-top:48px}
+.ring{position:relative;aspect-ratio:1;max-width:540px;width:100%;margin:0 auto}
+.ring svg{width:100%;height:100%;display:block}
+.node{cursor:pointer}
+.node circle{transition:fill .25s,stroke .25s}
+.node:hover circle.c,.node.on circle.c{fill:#2a2340;stroke:var(--violet)}
+.node:focus{outline:none}.node:focus-visible circle.c{stroke:var(--orange)}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:32px;min-height:380px}
+.panel .ph{font:600 34px/1 "Geist";letter-spacing:-.03em;margin:12px 0 4px}
+.panel .q{color:var(--mut);margin-bottom:22px}
+.cmp{display:grid;gap:12px}
+.cmp div{border-radius:var(--r2);padding:16px 18px;background:var(--bg2);border:1px solid var(--line)}
+.cmp .now{border-left:2px solid var(--orange)}
+.cmp .to{border-left:2px solid var(--violet)}
+.cmp span{display:block;font:500 11px "Geist Mono";letter-spacing:.12em;text-transform:uppercase;margin-bottom:6px}
+.cmp .now span{color:var(--orange)}.cmp .to span{color:var(--violet2)}
+.rc{margin-top:18px;font:400 13px/1.5 "Geist Mono";color:var(--mut)}
+.rc b{color:var(--ice);font-weight:500}
+.dash{stroke-dasharray:4 8;animation:flow 14s linear infinite}
+@keyframes flow{to{stroke-dashoffset:-240}}
+
+/* findings */
+.find{display:grid;grid-template-columns:repeat(2,1fr);gap:16px;margin-top:40px}
+.f{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:28px;display:flex;flex-direction:column;gap:10px}
+.f .sev{align-self:flex-start;font:500 11px "Geist Mono";letter-spacing:.12em;text-transform:uppercase;padding:6px 10px;border-radius:999px}
+.sev.a{background:rgba(255,138,61,.12);color:var(--orange)}
+.sev.b{background:rgba(155,123,255,.12);color:var(--violet2)}
+.f h3{font:600 22px/1.2 "Geist";letter-spacing:-.02em}
+.f p{color:#c9c7d3;font-size:16px}
+.f .ev{margin-top:auto;padding-top:14px;border-top:1px solid var(--line);font:400 13px/1.5 "Geist Mono";color:var(--mut)}
+
+/* architecture */
+.arch{margin-top:40px;background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:28px;overflow:hidden}
+.arch svg{width:100%;height:auto;display:block}
+
+/* stages */
+.stages{margin-top:40px;display:grid;gap:14px}
+.st{display:grid;grid-template-columns:120px 1fr 280px;gap:28px;align-items:start;background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:28px}
+.st .id{font:300 44px/1 "Geist";letter-spacing:-.04em;color:var(--violet2)}
+.st .id small{display:block;font:500 11px "Geist Mono";letter-spacing:.12em;color:var(--mut);margin-top:10px;text-transform:uppercase}
+.st h3{font:600 22px/1.2 "Geist";letter-spacing:-.02em;margin-bottom:8px}
+.st p{color:#c9c7d3;font-size:16px}
+.st .done{background:var(--bg2);border-radius:var(--r2);padding:16px;font-size:14px;color:#d6d4de}
+.st .done span{display:block;font:500 11px "Geist Mono";letter-spacing:.12em;text-transform:uppercase;color:var(--violet2);margin-bottom:6px}
+
+/* metrics */
+.mets{margin-top:40px;display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.m{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:28px}
+.m .lbl{color:var(--mut);font-size:15px;min-height:48px}
+.m .row{display:flex;align-items:baseline;gap:12px;margin-top:18px}
+.m .from{font:400 20px "Geist";color:var(--dim);text-decoration:line-through;text-decoration-color:rgba(255,138,61,.6)}
+.m .to{font:300 52px/1 "Geist";letter-spacing:-.04em}
+.m .tag{margin-top:14px;font:500 11px "Geist Mono";letter-spacing:.12em;text-transform:uppercase}
+.tag.med{color:var(--orange)}.tag.meta{color:var(--violet2)}
+.note{margin-top:20px;color:var(--mut);font-size:14px;max-width:80ch}
+
+.why{display:grid;grid-template-columns:1fr 1fr;gap:48px;margin-top:32px}
+.why p{color:#d6d4de;font-size:19px;line-height:1.6}
+.why p.big{font:300 30px/1.3 "Geist";letter-spacing:-.025em;color:var(--ice)}
+
+.risk{margin-top:32px;display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.risk div{border:1px solid var(--line2);border-radius:var(--r);padding:24px}
+.risk h4{font:600 17px "Geist";margin-bottom:8px}
+.risk p{color:var(--mut);font-size:15px}
+
+footer{padding:56px 0 96px;border-top:1px solid var(--line);color:var(--mut);font-size:14px}
+
+.rv{opacity:0;transform:translateY(14px);transition:opacity .7s cubic-bezier(.2,.7,.2,1),transform .7s cubic-bezier(.2,.7,.2,1)}
+.rv.in{opacity:1;transform:none}
+@media (prefers-reduced-motion:reduce){.rv{opacity:1;transform:none;transition:none}.dash{animation:none}}
+@media (max-width:900px){
+  .tldr,.find,.mets,.risk,.why{grid-template-columns:1fr}
+  .loopgrid{grid-template-columns:1fr}
+  .st{grid-template-columns:1fr;gap:14px}
+  .hero{padding:64px 0 48px}section{padding:64px 0}
+  .wrap{padding:0 16px}
+}
+</style></head><body>
+
+<header class="hero"><div class="wrap">
+  <p class="eyebrow">Loja de exemplo · revisão de um fluxo · AAAA-MM-DD</p>
+  <h1>O fluxo existe no papel. <b>Falta virar</b> <span class="serif">rotina.</span></h1>
+  <p class="lede">Aplicando sete passos (entender, planejar, montar, entregar, fazer, conferir, avisar) ao atendimento de pedidos inteiro. O pedido perdido da semana passada foi só o sintoma: o fluxo está descrito em um manual, mas ninguém sabe em que passo cada pedido está, nem quem está cuidando dele.</p>
+  <div class="meta">
+    <span class="pill"><b>40</b> regras escritas</span>
+    <span class="pill"><b>1</b> planilha para tudo</span>
+    <span class="pill"><b>0</b> passos com dono visível</span>
+    <span class="pill"><b>30%</b> do tempo gasto reexplicando</span>
+  </div>
+</div></header>
+
+<section><div class="wrap">
+  <p class="eyebrow">Em três frases</p>
+  <div class="tldr" style="margin-top:24px">
+    <div class="tl rv"><p class="k">O problema</p><p>As regras são lembradas por quem atende, na hora, de memória. Sem etapa marcada e sem responsável visível, cada regra nova vira mais um recado, e recado esquecido trava o pedido certo.</p></div>
+    <div class="tl hot rv"><p class="k">A proposta</p><p>Cada pedido ganha uma etapa explícita. Cada passo termina num comprovante guardado, e o próximo só começa com o comprovante do anterior. Uma conferência só, em sete pontos, no lugar de dezenas de recados soltos.</p></div>
+    <div class="tl rv"><p class="k">O ganho</p><p>Pedido perdido some por construção, quem executa recebe tudo pronto em vez de procurar, a conferência deixa de ser autoavaliação e cada erro volta como lição para o próximo pedido.</p></div>
+  </div>
+</div></section>
+
+<section id="loop"><div class="wrap">
+  <p class="eyebrow">O loop aplicado ao fluxo</p>
+  <h2>Sete passos, <b>sete comprovantes.</b></h2>
+  <p class="sub">Toque em um passo para ver como ele está hoje e como fica. Laranja é o estado atual, violeta é o destino.</p>
+  <div class="loopgrid">
+    <div class="ring rv"><svg viewBox="0 0 540 540" role="img" aria-label="Loop de sete passos em círculo: entender, planejar, montar, entregar, fazer, conferir, avisar, voltando ao entender" id="ring"></svg></div>
+    <div class="panel rv" id="panel" aria-live="polite"></div>
+  </div>
+</div></section>
+
+<section><div class="wrap">
+  <p class="eyebrow">Revisão adversarial</p>
+  <h2>O que um revisor <b>reprovaria</b> hoje.</h2>
+  <p class="sub">Seis achados, do mais grave ao menos grave. Cada um com a evidência que dá para conferir.</p>
+  <div class="find">
+    <div class="f rv"><span class="sev a">Grave</span><h3>O fluxo é manual, não estado</h3><p>Os passos estão escritos no manual, mas nenhum pedido guarda em que passo está. Quem atende deduz a etapa pelo que vê na tela. Por isso ninguém sabe se é o momento certo de agir.</p><p class="ev">evidência: a planilha registra o pedido, não a etapa</p></div>
+    <div class="f rv"><span class="sev a">Grave</span><h3>Ninguém sabe quem está cuidando</h3><p>Duas pessoas mexem no mesmo pedido e cada uma assume que a outra conferiu. Medido na semana: três pedidos foram enviados sem conferência.</p><p class="ev">evidência: três pedidos sem assinatura de conferência (exemplo)</p></div>
+    <div class="f rv"><span class="sev a">Grave</span><h3>Barrar sem saída gera atalho</h3><p>Barrado pelo sistema, o atendente resolveu por fora, no mensageiro. Uma regra pequena empurrou a quebra da regra maior, e nada registrou isso.</p><p class="ev">evidência: caso do pedido atrasado, sem registro (exemplo)</p></div>
+    <div class="f rv"><span class="sev b">Alto</span><h3>Quem decide é quem confere</h3><p>A mesma pessoa que planejou e executou também aprova. Sem critério escrito antes, a conferência não tem contra o que medir e vira opinião.</p><p class="ev">evidência: o plano não lista critérios verificáveis por etapa</p></div>
+    <div class="f rv"><span class="sev b">Alto</span><h3>O loop não fecha</h3><p>O erro vira conversa de corredor e o próximo pedido do mesmo cliente não é obrigado a lembrar dele. O mesmo erro volta com outra roupa.</p><p class="ev">evidência: três reclamações iguais em quatro meses (exemplo)</p></div>
+    <div class="f rv"><span class="sev b">Médio</span><h3>Regra demais, ponto de conferência de menos</h3><p>Quarenta regras para um ciclo de sete passos. Regra que não pertence a nenhum passo vira texto que ninguém executa.</p><p class="ev">evidência: lista de regras, R1 a R40</p></div>
+  </div>
+</div></section>
+
+<section><div class="wrap">
+  <p class="eyebrow">Desenho de destino</p>
+  <h2>Uma ficha de etapas <b>com comprovantes.</b></h2>
+  <p class="sub">O pedido ganha um campo de etapa e uma lista de comprovantes. Quem atende deixa de adivinhar: consulta a ficha, vê em que etapa está, quem cuida e qual comprovante existe, e decide por isso.</p>
+  <div class="arch rv"><svg viewBox="0 0 1100 420" role="img" aria-label="Diagrama: três canais de entrada chegam a uma recepção que só traduz, que consulta a ficha de etapas. A ficha guarda etapa, responsável e comprovantes e decide liberar, avisar ou barrar.">
+    <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#8f8c9e"/></marker></defs>
+    <g font-family="Geist" fill="#eef0f5">
+      <rect x="20" y="40" width="240" height="340" rx="20" fill="#121119" stroke="rgba(238,240,245,.14)"/>
+      <text x="44" y="78" font-family="Geist Mono" font-size="12" fill="#8f8c9e" letter-spacing="1.5">CANAIS</text>
+      <g font-size="16"><rect x="44" y="100" width="192" height="52" rx="12" fill="#1d1b27"/><text x="64" y="132">Formulário</text>
+      <rect x="44" y="166" width="192" height="52" rx="12" fill="#1d1b27"/><text x="64" y="198">E-mail</text>
+      <rect x="44" y="232" width="192" height="52" rx="12" fill="#1d1b27"/><text x="64" y="264">Telefone</text></g>
+      <text x="44" y="324" font-size="14" fill="#8f8c9e">entregam o pedido +</text><text x="44" y="344" font-size="14" fill="#8f8c9e">quem está atendendo</text>
+      <path d="M262 210 H330" stroke="#8f8c9e" stroke-width="1.5" marker-end="url(#ar)" class="dash"/>
+      <rect x="336" y="150" width="190" height="120" rx="20" fill="#121119" stroke="rgba(238,240,245,.14)"/>
+      <text x="358" y="188" font-family="Geist Mono" font-size="12" fill="#8f8c9e" letter-spacing="1.5">RECEPÇÃO</text>
+      <text x="358" y="218" font-size="17" font-weight="600">só traduz</text><text x="358" y="242" font-size="14" fill="#8f8c9e">sem regra nenhuma</text>
+      <path d="M528 210 H596" stroke="#8f8c9e" stroke-width="1.5" marker-end="url(#ar)" class="dash"/>
+      <rect x="602" y="40" width="476" height="340" rx="20" fill="#1f1a33" stroke="#9b7bff"/>
+      <text x="628" y="78" font-family="Geist Mono" font-size="12" fill="#c7b6ff" letter-spacing="1.5">FICHA DE ETAPAS</text>
+      <text x="628" y="112" font-size="22" font-weight="600">pedido = ficha com etapa</text>
+      <g font-size="15">
+        <rect x="628" y="136" width="208" height="64" rx="14" fill="#17161f"/><text x="646" y="162" fill="#8f8c9e" font-size="12" font-family="Geist Mono">ETAPA</text><text x="646" y="186">MONTAR</text>
+        <rect x="846" y="136" width="208" height="64" rx="14" fill="#17161f"/><text x="864" y="162" fill="#8f8c9e" font-size="12" font-family="Geist Mono">RESPONSÁVEL</text><text x="864" y="186">atendente A</text>
+        <rect x="628" y="212" width="426" height="84" rx="14" fill="#17161f"/><text x="646" y="238" fill="#8f8c9e" font-size="12" font-family="Geist Mono">COMPROVANTES GUARDADOS</text>
+        <text x="646" y="264">pedido ✓  plano ✓  pacote ✓  entrega ·  conferência ·</text>
+      </g>
+      <g font-size="14" font-family="Geist Mono">
+        <rect x="628" y="314" width="132" height="44" rx="22" fill="none" stroke="#9b7bff"/><text x="664" y="341" fill="#c7b6ff">libera</text>
+        <rect x="770" y="314" width="132" height="44" rx="22" fill="none" stroke="rgba(238,240,245,.3)"/><text x="808" y="341">avisa</text>
+        <rect x="912" y="314" width="142" height="44" rx="22" fill="none" stroke="#ff8a3d"/><text x="950" y="341" fill="#ff8a3d">barra</text>
+      </g>
+    </g></svg></div>
+</div></section>
+
+<section><div class="wrap">
+  <p class="eyebrow">Etapas de construção</p>
+  <h2>Sem grande virada. <b>Primeiro observa,</b> depois trava.</h2>
+  <p class="sub">Cada etapa entra num piloto, ganha prova e só então vira rotina. As conferências novas nascem em modo observação: registram o que teriam feito, sem bloquear, até provarem zero alarme falso.</p>
+  <div class="stages">
+    <div class="st rv"><div class="id">E0<small>linha de base</small></div><div><h3>Medir antes de mexer</h3><p>Uma planilha simples devolve, por semana: tempo por pedido, pedidos refeitos, bloqueios e casos de atalho. Sem isso, nenhuma promessa abaixo é verificável.</p></div><div class="done"><span>pronto quando</span>linha de base dos últimos 30 dias publicada</div></div>
+    <div class="st rv"><div class="id">E1<small>ficha</small></div><div><h3>Etapa e comprovante no pedido</h3><p>O pedido ganha o campo de etapa e a lista de comprovantes. Os nomes antigos continuam valendo e cada um aponta para um dos sete passos. A ordem é imposta pelo sistema, sem depender de memória.</p></div><div class="done"><span>pronto quando</span>pular etapa é recusado em teste; pedidos antigos continuam abrindo</div></div>
+    <div class="st rv"><div class="id">E2<small>responsável</small></div><div><h3>Toda decisão sabe quem cuida</h3><p>A recepção passa ao sistema quem está atendendo. Toda conferência passa a olhar pedido mais responsável. Canal que não informa cai em "avisa e registra", nunca em bloqueio às cegas.</p></div><div class="done"><span>pronto quando</span>teste com duas pessoas no mesmo pedido sem confusão</div></div>
+    <div class="st rv"><div class="id">E3<small>conferir</small></div><div><h3>Critério escrito, juiz separado</h3><p>Cada etapa do plano declara critério de aceite verificável e teto de tempo. A conferência vira passo próprio, feita por quem não executou, contra esses critérios.</p></div><div class="done"><span>pronto quando</span>o caso do pedido sem conferência, reencenado, sai reprovado</div></div>
+    <div class="st rv"><div class="id">E4<small>avisar</small></div><div><h3>O loop fecha de verdade</h3><p>O aviso final grava uma lição por cliente (o que falhou, a causa, o que mudou). O próximo pedido do mesmo cliente é obrigado a carregar as lições abertas.</p></div><div class="done"><span>pronto quando</span>pedido de cliente com lição aberta sem citá-la é recusado</div></div>
+  </div>
+</div></section>
+
+<section><div class="wrap">
+  <p class="eyebrow">Quanto melhora</p>
+  <h2>O que dá para <b>prometer</b>, e o que ainda é meta.</h2>
+  <div class="mets">
+    <div class="m rv"><p class="lbl">Pedidos enviados sem conferência</p><div class="row"><span class="from">3 por semana</span><span class="to">0</span></div><p class="tag med">por construção, com teste</p></div>
+    <div class="m rv"><p class="lbl">Tempo para reexplicar o pedido a quem executa</p><div class="row"><span class="from">~20 min</span><span class="to">~3 min</span></div><p class="tag med">minutos · base medida hoje (exemplo)</p></div>
+    <div class="m rv"><p class="lbl">Atalhos por fora sem registro</p><div class="row"><span class="from">invisível</span><span class="to">0</span></div><p class="tag med">vira reprovação na conferência</p></div>
+    <div class="m rv"><p class="lbl">Pedidos reprovados na primeira entrega</p><div class="row"><span class="from">?</span><span class="to">−30%</span></div><p class="tag meta">meta · base sai da E0</p></div>
+    <div class="m rv"><p class="lbl">Tempo médio por pedido</p><div class="row"><span class="from">?</span><span class="to">−25%</span></div><p class="tag meta">meta · base sai da E0</p></div>
+    <div class="m rv"><p class="lbl">Erro repetido no mesmo cliente</p><div class="row"><span class="from">?</span><span class="to">−50%</span></div><p class="tag meta">meta · base sai da E0</p></div>
+  </div>
+  <p class="note">Laranja é ganho garantido pelo próprio desenho ou calculado com base medida hoje. Violeta é meta: só vira número depois que a E0 medir o ponto de partida e a última etapa comparar. Prometer porcentagem sem base seria repetir o erro que a página quer corrigir.</p>
+</div></section>
+
+<section><div class="wrap">
+  <p class="eyebrow">Por que importa</p>
+  <h2>O atendimento é <b>um fluxo</b> que ainda se comporta como lista de recados.</h2>
+  <div class="why">
+    <p class="big">Toda regra nova hoje vira mais um recado que alguém precisa lembrar. Esse caminho não escala: cada recado a mais aumenta o risco de esquecimento e de atalho.</p>
+    <p>Com etapa e comprovante, o fluxo passa a ter uma fonte única de verdade sobre cada pedido. Regras viram pontos de conferência entre passos, quem executa nasce com o contexto certo, a conferência é independente, e o que deu errado volta como lição no pedido seguinte. É a diferença entre uma lista de regras e um processo que garante as regras.</p>
+  </div>
+  <div class="risk">
+    <div class="rv"><h4>Risco: burocracia demais</h4><p>Pedido pequeno não pode pagar sete pontos. Caminho curto: abaixo de um valor mínimo, planejar e montar são uma linha cada, preenchidas sozinhas.</p></div>
+    <div class="rv"><h4>Risco: a virada quebrar a rotina</h4><p>Observação primeiro, nomes antigos preservados, pedidos antigos abrem sem etapa. Nada bloqueia antes de provar.</p></div>
+    <div class="rv"><h4>Risco: comprovante virar teatro</h4><p>O comprovante é gravado pelo sistema a partir do fato real (pacote entregue, conferência feita), nunca declarado por quem executa.</p></div>
+  </div>
+</div></section>
+
+<footer><div class="wrap">Proposta para aprovação do operador. Nada foi alterado ainda. Execução prevista a partir da E0. Exemplo genérico: troque tudo pelo assunto real.</div></footer>
+
+<script>
+const P=[
+ {k:"ENTENDER",pt:"Entender",q:"Entender o pedido, o cliente e o risco antes de tudo.",now:"Quem atende lê o pedido e decide de cabeça. Lições antigas do cliente só entram se alguém lembrar.",to:"Lê o histórico e as lições abertas do cliente uma vez. Sai um comprovante de entendimento com cliente, risco e lições carregadas.",r:"comprovante · entendimento"},
+ {k:"PLANEJAR",pt:"Planejar",q:"Decidir o que será feito e como saber que ficou bom.",now:"O plano existe como anotação, sem critério de aceite verificável nem teto de tempo por etapa.",to:"Plano com etapas, critério de aceite de cada uma e teto de tempo. Pedido pequeno: plano de uma linha, preenchido sozinho.",r:"comprovante · plano"},
+ {k:"MONTAR",pt:"Montar",q:"Juntar só o que quem executa precisa.",now:"Não existe. Quem executa procura as informações sozinho e pergunta de novo o que já foi dito.",to:"Pacote: objetivo, critérios, histórico relevante e teto de tempo. Montado e validado pelo sistema.",r:"comprovante · pacote"},
+ {k:"ENTREGAR",pt:"Entregar",q:"Passar o pacote a quem é mais capaz de fazer.",now:"O pedido é encaminhado por costume. Depois que sai, ninguém sabe com quem está.",to:"O pedido só sai com pacote. O sistema liga a pessoa ao pacote pelo identificador.",r:"comprovante · entrega (pessoa e pacote)"},
+ {k:"FAZER",pt:"Fazer",q:"Quem recebeu faz o trabalho da sua área.",now:"Barrado por uma regra, o atendente faz por fora e ninguém registra.",to:"As regras consultam etapa, responsável e comprovante. Quem tem o pacote trabalha livre. Sem saída para atalho.",r:"comprovante · resultado"},
+ {k:"CONFERIR",pt:"Conferir",q:"Checar o resultado contra o critério, com juiz independente.",now:"Quem planejou também aprova. Sem critério escrito para medir.",to:"Passo próprio. Alguém que não fez o trabalho mede contra os critérios do plano.",r:"comprovante · veredito"},
+ {k:"AVISAR",pt:"Avisar",q:"Fechar, contar e aprender.",now:"Fecha com uma mensagem. A lição não é obrigatória no próximo pedido.",to:"Resumo curto ao operador e lição estruturada por cliente, que o próximo pedido é obrigado a carregar.",r:"comprovante · lição, volta ao ENTENDER"}
+];
+const svg=document.getElementById("ring"),panel=document.getElementById("panel"),NS="http://www.w3.org/2000/svg";
+const cx=270,cy=270,R=196;
+function el(t,a){const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);return e}
+svg.appendChild(el("circle",{cx,cy,r:R,fill:"none",stroke:"rgba(238,240,245,.10)","stroke-width":1}));
+svg.appendChild(el("circle",{cx,cy,r:R,fill:"none",stroke:"#9b7bff","stroke-width":1.5,class:"dash",opacity:.7}));
+const t1=el("text",{x:cx,y:cy-8,"text-anchor":"middle",fill:"#eef0f5","font-family":"Geist","font-size":28,"font-weight":300,"letter-spacing":"-1"});t1.textContent="1 pedido";svg.appendChild(t1);
+const t2=el("text",{x:cx,y:cy+22,"text-anchor":"middle",fill:"#8f8c9e","font-family":"Geist Mono","font-size":12,"letter-spacing":"1.5"});t2.textContent="7 PONTOS · 7 COMPROVANTES";svg.appendChild(t2);
+const nodes=[];
+P.forEach((p,i)=>{
+  const a=-Math.PI/2+i*2*Math.PI/P.length,x=cx+R*Math.cos(a),y=cy+R*Math.sin(a);
+  const g=el("g",{class:"node",tabindex:0,role:"button","aria-label":p.k+": "+p.pt});
+  const isNew=p.k==="MONTAR"||p.k==="CONFERIR";
+  g.appendChild(el("circle",{class:"c",cx:x,cy:y,r:44,fill:"#17161f",stroke:isNew?"#ff8a3d":"rgba(238,240,245,.18)","stroke-width":1.5}));
+  const n=el("text",{x,y:y-4,"text-anchor":"middle",fill:"#8f8c9e","font-family":"Geist Mono","font-size":11});n.textContent="0"+(i+1);g.appendChild(n);
+  const l=el("text",{x,y:y+14,"text-anchor":"middle",fill:"#eef0f5","font-family":"Geist","font-size":12.5,"font-weight":600});l.textContent=p.k;g.appendChild(l);
+  g.addEventListener("click",()=>show(i));g.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();show(i)}});
+  svg.appendChild(g);nodes.push(g);
+});
+function show(i){const p=P[i];nodes.forEach((n,j)=>n.classList.toggle("on",j===i));
+  panel.innerHTML=`<p class="eyebrow">Passo 0${i+1} de 7</p><p class="ph">${p.k} <span class="serif" style="color:var(--violet2);font-size:.8em">${p.pt}</span></p><p class="q">${p.q}</p><div class="cmp"><div class="now"><span>Hoje</span>${p.now}</div><div class="to"><span>Destino</span>${p.to}</div></div><p class="rc">ponto de saída: <b>${p.r}</b></p>`}
+show(2);
+const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add("in");io.unobserve(e.target)}}),{threshold:.12});
+document.querySelectorAll(".rv").forEach(e=>io.observe(e));
+</script>
+</body></html>
