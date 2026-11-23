@@ -2,12 +2,15 @@
   "_doc": "Matriz de adaptadores. bloqueia = o host recusa a acao quando a CLI `alia` sai 1; avisa = so devolve contexto/aviso. graph_gate = modo da trava de adocao do grafo/wiki neste host (bloqueia | avisa | nao_alcanca). Adaptador nao tem regra: traduz evento em chamada `alia`.",
   "claude": {
     "adaptador": "v2/hooks/dispatch.py (importa alia.run)",
+    "identidade": true,
+    "graph_gate_sub": "avisa",
     "graph_gate": "bloqueia",
     "bloqueia": ["PreToolUse Agent|Task -> alia task dispatch", "PreToolUse Grep|Glob -> alia graph check"],
     "avisa": ["SessionStart -> alia open", "Stop -> alia task pending", "alia graph check --transcript (a leitura do mapa e achada no transcript; Read nao e hookado de proposito)"]
   },
   "opencode": {
     "adaptador": "v2/adapters/opencode/alia-espinha.mjs",
+    "identidade": false,
     "graph_gate": "bloqueia",
     "bloqueia": ["tool.execute.before task -> alia task dispatch", "tool.execute.before grep|glob -> alia graph check"],
     "avisa": ["session.created -> alia open", "tool.execute.before read -> alia graph read (so registra)"],

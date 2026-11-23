@@ -63,6 +63,25 @@ try:
     check("R9: fonte unica (CLAIMS.md) fora da oficina bloqueia", regra("docs/CLAIMS.md") == "R9")
     check("caminho que cabe no manifesto passa", regra("docs/2026-10-01-tema/nota.md") == "" and regra("studio/x.json") == "" and regra("out/r.html") == "")
 
+    print("=== sidecars do ledger (lista unica em ledger.SIDECARS) ===")
+    import ledger
+    decl = [f"activity.jsonl.{n}.json" for n in ledger.SIDECARS]
+    check("portao: sidecar declarado NOVO passa (todos os nomes de ledger.SIDECARS)", all(regra(f) == "" for f in decl))
+    for f in decl + ["activity.jsonl.lixo.json"]:
+        touch(os.path.join(ST, f))
+    varrido = [l.split(" ", 1)[1] for l in layout.sweep(ST)]
+    check("sweep: nenhum sidecar declarado aparece como NOVO", not any(f in varrido for f in decl), str([f for f in decl if f in varrido]))
+    check("sweep: activity.jsonl.lixo.json (nao declarado) reprova", "activity.jsonl.lixo.json" in varrido)
+    check("portao: sidecar nao declarado novo bloqueia (R1)", regra("activity.jsonl.outro.json") == "R1")
+    orig_sc = ledger.SIDECARS
+    ledger.SIDECARS = ()  # mutante: sem a lista, o declarado vira reprovado
+    try:
+        check("MUTANTE: com ledger.SIDECARS vazio o sidecar 'custo' reprova", "activity.jsonl.custo.json" in [l.split(" ", 1)[1] for l in layout.sweep(ST)])
+    finally:
+        ledger.SIDECARS = orig_sc
+    for f in decl + ["activity.jsonl.lixo.json"]:
+        os.remove(os.path.join(ST, f))
+
     print("=== existente, infra e fora do estudio nunca bloqueiam ===")
     check("arquivo EXISTENTE fora do manifesto nunca bloqueia (legado-solto.txt, Nome Velho.txt)", regra("legado-solto.txt") == "" and regra("Nome Velho.txt") == "")
     check("infra nao bloqueia (memory/, _backups/, .claude/, node_modules, scratchpad)",

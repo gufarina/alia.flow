@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"${CLAUDE_PROJECT_DIR}/v2/hooks/dispatch.py\"",
+            "command": "python -s \"${CLAUDE_PROJECT_DIR}/v2/hooks/dispatch.py\"",
             "timeout": 10
           }
         ]
@@ -18,7 +18,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"${CLAUDE_PROJECT_DIR}/v2/hooks/dispatch.py\"",
+            "command": "python -s \"${CLAUDE_PROJECT_DIR}/v2/hooks/dispatch.py\"",
             "timeout": 10
           }
         ]
@@ -30,7 +30,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"${CLAUDE_PROJECT_DIR}/v2/hooks/dispatch.py\"",
+            "command": "python -s \"${CLAUDE_PROJECT_DIR}/v2/hooks/dispatch.py\"",
             "timeout": 10
           }
         ]
@@ -42,7 +42,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"${CLAUDE_PROJECT_DIR}/v2/hooks/dispatch.py\"",
+            "command": "python -s \"${CLAUDE_PROJECT_DIR}/v2/hooks/dispatch.py\"",
             "timeout": 10
           }
         ]
@@ -54,7 +54,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"${CLAUDE_PROJECT_DIR}/v2/hooks/dispatch.py\"",
+            "command": "python -s \"${CLAUDE_PROJECT_DIR}/v2/hooks/dispatch.py\"",
             "timeout": 10
           }
         ]

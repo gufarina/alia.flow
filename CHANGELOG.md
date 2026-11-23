@@ -18,6 +18,48 @@ testado na instancia viva (a instancia aplicada) antes de fechar. Um update = um
 reversivel. Fluxo: alterar engine -> bump VERSION -> entrada no CHANGELOG -> smoke-test-studio
 ALL GREEN -> tag.
 
+## [2.1.14] - 2026-11-23
+
+A 2.1.14 saiu em 23/11 e trouxe 3 mudanças:
+
+- Provas de tempo com fator de máquina (L96, TASK-1069). A prova falhava por carga alheia (outros programas abertos disputavam a CPU; a 2.1.13 falhava igual). Agora `check.py` e `relogio.py` medem o piso da máquina (mediana de partidas de `python -c pass`, `v2/proof/piso.py`) e os limites de 150 ms, 300 ms, 300 ms e 30 s valem vezes `max(1, piso / 45 ms)`, com teto x3 (acima disso a prova falha com "máquina carregada demais para medir"). Toda linha imprime piso, fator e limite efetivo. A referência de 45 ms é valor de partida, ainda não medido com a máquina ociosa. Prova pelo negativo: um dispatch com sleep de 1 s reprova mesmo com o fator.
+
+- Ponta mais barata (L94, mandato do CEO, TASK-1067). Antes de escolher a rota, o IDENTIFICA responde resultado, vida e menor ponto a mexer; resultado descartável mexe na superfície, nunca no sistema. Já estava gravada em `engine/orchestration.md` e no `law-ledger.md` (SEM TESTE, é julgamento).
+- Faixa curta (L95, TASK-1068): `alia task curta` para mudança pequena de texto, sem passar pela rota completa de agentes. O comando abre a Task em modo curta, aplica, confere de forma mecânica (texto novo entra 1 vez, resto do arquivo byte a byte igual), grava o veredito no ledger com ator `script:curta` e hashes, e fecha com a lição. Recusa, sem tocar no arquivo, tudo que não for .md ou .txt, kernel, âncora que não aparece 1 vez, texto novo ou trecho trocado com mais de 20 linhas e client ou project inválidos. Conferência que falha restaura o original. A sessão nunca aprova o próprio trabalho: não há `--veredito`, e o close só aceita esse evento de Task com `faixa: curta` e se o arquivo ainda tem o hash gravado; close que falha grava `curta_desfeito`. Prova em `test_curta.py`, com mutante na conferência e na regra do close. Código em `v2/lib/curta.py`.
+
+## [2.1.13] - 2026-11-15
+
+A 2.1.13 saiu em 15/11 e trouxe 2 mudanças:
+
+- A trava do kernel deixa de negar `engine/` de qualquer projeto (TASK-1020). `engine/` só é kernel quando a pasta ao lado é raiz de motor (existem `AGENTS.md` e `CONTRACTS.md`, na raiz ou em `v2/`); a pasta `engine/` de um app de cliente (por exemplo `houses.py` de um app de cliente) volta a ser escrita livre. Caminho relativo resolve pelo cwd antes de decidir, e o que não resolve (relativo sem cwd, `~`, `$VAR`) continua negado. A fonte do motor (`clients/alia-flow-lab/`) segue isenta, como antes. Prova em `test_ciclo.py` (T1020), com mutante em cada trava. L92 no law-ledger.
+- Furo de Bash fechado: `python`, `node`, `pwsh` com script inline (`-c`, `-e`, `-Command` ou heredoc) que cita caminho de kernel agora é negado pelo mesmo `_is_kernel_path`; citando caminho fora do kernel, passa. Continuam escapando, de propósito e registrados como SEM TESTE (L93): script em arquivo e caminho montado em runtime dentro do script.
+
+## [2.1.12] - 2026-11-12
+
+A 2.1.12 saiu em 12/11 e trouxe 1 mudança:
+
+- Os arquivos auxiliares do ledger (`activity.jsonl.<nome>.json`: `idx`, `grafo`, `subagentes`, `custo`, `recibos`, `tarefas`, `licoes`) agora são declarados num lugar só, a constante `SIDECARS` em `v2/lib/ledger.py`, e o portão de layout (`layout.py`, inclusive `--check`) aceita todo arquivo que segue esse padrão. Antes, cada arquivo novo do ledger aparecia como "novo fora do manifesto" até alguém listá-lo por nome. Um `activity.jsonl.lixo.json` não declarado continua reprovando. Os pontos que montavam o caminho na mão (`dispatch.py`, `grafo_gate.py`, `pacote.py`, `ledger.py`) passam a usar `ledger.sidecar_path`, que recusa nome não declarado. Prova em `test_layout.py`, com mutante.
+
+## [2.1.11] - 2026-11-11
+
+A 2.1.11 saiu em 11/11 e trouxe 5 mudanças:
+
+- A Task agora carrega a fase do loop (`analyze`, `plan`, `assemble`, `delegate`, `execute`, `validate`, `report`) e uma lista de recibos, e o comando novo `alia task phase` avança a fase. O recibo é gravado pelo motor a partir do evento `phase_transition` no ledger, nunca por texto do agente, e a ordem é imposta em código, sem modelo. Nesta etapa o modo é sombra: nada bloqueia, e a transição fora de ordem só grava `phase_shadow` no ledger com o que teria sido recusado; com `--estrito` ela é recusada. Risco R1 pode usar `--atalho` (plan e assemble viram recibo de uma linha gerado em código). Task antiga, sem fase, abre e fecha como antes. Os 5 nomes do protocolo não mudam; o mapeamento 5 -> 7 está em `v2/CONTRACTS.md`.
+
+- Cada trava agora sabe quem age (F2, TASK-956). O ator vem só do payload do gancho (`agent_id` e `agent_type`; sem eles é a sessão principal) e a chave das travas passa a ser sessão mais ator: mapa lido pelo grafo, teto de sub-agentes, delegação e espinha. Um especialista não herda a leitura do mapa de outro nem da sessão principal, e cada ator tem o próprio contador. Os eventos do ledger ganham o campo `ator`, então o ledger passa a dizer quem foi barrado. Host que não informa identidade (matriz `identidade: false`) recebe aviso e o evento `furo_identidade`, nunca bloqueio às cegas. Nenhuma trava lê transcript de sub-agente. `alia task phase` e a opção global `--ator` entram na CLI `alia`. O gancho passa a rodar com `python -s` (tira o site-packages do usuário do caminho; o despachante só usa a biblioteca padrão), no settings do motor, da release e no `migrate.py`, que regrava o settings a cada `update-engine`.
+
+- O pacote do especialista (F3, TASK-956). `brief.py open` de um Client com mapa agora monta um pacote: o brief mais o trecho do mapa (Summary, God Nodes e o hub da área, no teto de 120 linhas e de tokens), com hash gravado em disco; sem o campo `mapa` o pacote é recusado. O prompt do Agent leva `[pacote:<hash>]`, o gancho confere e grava o recibo (fase `delegate`, por `agent_type`, porque o `agent_id` só nasce depois do spawn) e a trava libera a busca do especialista com recibo. Sem pacote só registra `delegacao_sem_pacote` (modo sombra). Volta também o teto global de 40 sub-agentes por sessão, somando todos os atores.
+
+- VALIDATE vira passo próprio e o custo por tarefa passa a ser gravado (F4, TASK-956). O PLAN (`alia task phase --para plan --criterios JSON --teto-tokens N`) grava `criterios` verificáveis (cada um com "como provar") e `teto_tokens` no recibo; risco R1 usa o atalho com um critério gerado do objetivo; os critérios entram no pacote. O comando novo `alia task validate` grava o veredito critério a critério (PASS ou FAIL, sempre com evidência; critério sem evidência não passa) e compara o ator da F2: validador igual ao executor registra `validador_igual_executor` (recusa com `--estrito`). O `close` sem veredito registra `fechou_sem_veredito` (modo sombra). No `SubagentStop`, o custo do sub-agente é somado à Task do pacote ou do recibo e, acima do `teto_tokens`, grava `teto_estourado`. Edit ou Write da sessão principal no codePath do Client durante o `execute` de uma tarefa delegada grava `orquestradora_no_dominio` (sombra) e o VALIDATE reprova. Prova: `v2/proof/test_validate.py`.
+
+- O REPORT fecha o loop (F5, TASK-956). Quando a tarefa teve FAIL no validate, `teto_estourado`, `orquestradora_no_dominio` ou recusa de trava, a passagem para `report` (e o `close`) grava uma lição estruturada no registro do Client (`<ledger>.licoes.json`, fora do `state.json`, que o gancho não lê): o que falhou, a causa, a trava instalada (ou "nenhuma") e o status. Tarefa nova do mesmo Client recebe as lições abertas (id, título e causa) no pacote e no recibo de analyze; o `plan` que não cita nenhuma delas (`--plano` ou critérios, pelo id `LIC-001`) registra `licao_ignorada`, em modo sombra. Fechar uma lição (`alia task licao-fechar`) exige o nome da prova ou trava que a cobre. `rsi_reincidencia.py --licoes` lê o registro e aponta o motivo que voltou. Prova: `v2/proof/test_licoes.py`.
+
+## [2.1.10] - 2026-11-11
+
+A 2.1.10 saiu em 11/11 e trouxe 1 mudança:
+
+- Nova skill `pagina-para-o-operador`: todo relato que pede leitura ou aprovação do operador (plano, revisão, relatório, comparação) vira página HTML animada e em linguagem leiga, vestida com o `DESIGN.md` do Client (ou do studio, ou da base), com números separados em garantido e meta, movimento parado sob reduced-motion e conferência em três larguras antes de entregar. Vem com uma base genérica (`base/referencia-generica.html`) e uma linha de ligação no FECHA de `engine/orchestration.md`; os 5 passos não mudam de nome.
+
 ## [2.1.9] - 2026-10-02
 
 A 2.1.9 saiu em 02/10 e trouxe 1 mudança:

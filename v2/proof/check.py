@@ -54,6 +54,9 @@ SANDBOX = _sandbox_tempdir("alia-v2-check-")
 
 FAILS: list[str] = []
 T0 = time.perf_counter()
+sys.path.insert(0, HERE)
+import piso  # noqa: E402  (TASK-1069: o piso da maquina escala os limites de TEMPO; ver proof/piso.py)
+PISO, FATOR, DEMAIS_TEMPO = piso.medir()
 
 
 def check(name: str, cond: bool, detail: str = "") -> None:
@@ -92,6 +95,12 @@ def run_script(path: str) -> tuple[int, str, float]:
     dt = time.perf_counter() - t0
     out = proc.stdout.decode("utf-8", "replace") + proc.stderr.decode("utf-8", "replace")
     return proc.returncode, out, dt
+
+
+def run_script_env(path: str, extra: dict) -> tuple[int, str, float]:
+    t0 = time.perf_counter()
+    proc = subprocess.run([sys.executable, path], stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=_clean_env(extra))
+    return proc.returncode, proc.stdout.decode("utf-8", "replace") + proc.stderr.decode("utf-8", "replace"), time.perf_counter() - t0
 
 
 def run_py(args: list[str]) -> tuple[int, str, float]:
@@ -145,9 +154,9 @@ def collect_script(path: str) -> tuple[int, str, float]:
 # run_proofs ganha a CPU na disputa e continua tudo em paralelo (tempo total preservado).
 _BAIXA = 0x00004000  # BELOW_NORMAL_PRIORITY_CLASS (Windows; noutros SO a flag e ignorada)
 _start_script(os.path.join(HERE, "run_proofs.py"), extra={"RUN_PROOFS_RELOGIO": "adiado"})  # relogio roda isolado (relogio.py)
-for _n in ("test_task.py", "test_gate.py", "test_migrate.py", "test_rsi_reincidencia.py", "test_rsi_decisao.py",
+for _n in ("test_task.py", "test_ator.py", "test_gate.py", "test_migrate.py", "test_rsi_reincidencia.py", "test_rsi_decisao.py",
            "test_memoria_check.py", "test_frescor_divida.py", "test_grafo.py", "test_espinha.py", "test_ciclo.py",
-           "test_layout.py"):
+           "test_layout.py", "test_pacote.py", "test_validate.py", "test_licoes.py", "test_curta.py"):
     # test_grafo chama `python -m graphify` (pacote instalado no site do USUARIO): so ele mantem o site
     _start_script(os.path.join(HERE, _n), baixa=True, extra={"PYTHONNOUSERSITE": ""} if _n == "test_grafo.py" else None)
 for _n in ("test_risk.py", "test_slice.py"):
@@ -1976,7 +1985,18 @@ check("nenhuma prova pulada na copia de empacotamento (SKIP so e tolerado no est
 print("\n=== relogio isolado (serie, depois do pool paralelo) ===")
 _rl_rc, _rl_out, _rl_dt = run_script(os.path.join(HERE, "relogio.py"))
 print(_rl_out.strip())
-check("relogio.py (mediana quente < 150 ms, Stop < 300 ms, Stop 50 mil linhas < 300 ms) sai verde", _rl_rc == 0, f"{_rl_dt*1000:.0f} ms")
+check("relogio.py (mediana quente < 150 ms, Stop < 300 ms, Stop 50 mil linhas < 300 ms, x fator do piso) sai verde", _rl_rc == 0, f"{_rl_dt*1000:.0f} ms")
+# TASK-1069, prova pelo negativo: um dispatch que DORME 1 s (maior que o limite no teto do fator: 900 ms) tem que reprovar o relogio
+# MESMO com o fator aplicado; sem isso o fator seria um jeito de desligar o portao. O duplo so atrasa e delega ao real.
+_mut_rl = os.path.join(SANDBOX, "dispatch_lento.py")
+with open(_mut_rl, "w", encoding="utf-8") as _fh:
+    _fh.write("import runpy, time\ntime.sleep(1.0)\nrunpy.run_path(%r, run_name='__main__')\n" % os.path.join(V2, "hooks", "dispatch.py"))
+_mrc, _mout, _ = run_script_env(os.path.join(HERE, "relogio.py"), {"RELOGIO_DISPATCH": _mut_rl, "RELOGIO_N": "1"})
+check("negativo relogio: dispatch lento (sleep 1 s) REPROVA mesmo com o fator aplicado", _mrc != 0 and "limite efetivo" in _mout, _mout[-200:] if _mrc == 0 else "")
+check("piso: acima do teto a prova FALHA (maquina carregada demais) e abaixo da referencia o fator e 1",
+      piso.calcular(piso.PISO_REFERENCIA * piso.TETO_FATOR * 1.1)[1] and not piso.calcular(piso.PISO_REFERENCIA * 2)[1]
+      and piso.calcular(piso.PISO_REFERENCIA / 2)[0] == 1.0)
+print(f"[MEDIDO] piso {PISO:.0f} ms, referencia {piso.PISO_REFERENCIA:.0f} ms, fator x{FATOR:.2f} (teto x{piso.TETO_FATOR:g})")
 
 # TASK-886: TRAVA DE SINTAXE. task.py saiu com um "\n" virado quebra de linha real e o `task close` morreu em producao sem
 # nenhuma prova ver. Todo .py de v2/bin e v2/lib precisa compilar (compile), senao o check reprova.
@@ -2003,7 +2023,10 @@ check("negativo sintaxe: string com quebra de linha real e PEGA pelo detector", 
 
 DT_TOTAL = time.perf_counter() - T0
 print(f"\n=== resultado ({DT_TOTAL:.2f} s) ===")
-check("tempo total ate 30 s (alvo do contrato)", DT_TOTAL <= 30, f"{DT_TOTAL:.2f} s")
+check("maquina nao carregada demais para medir o tempo (fator abaixo do teto)", not DEMAIS_TEMPO,
+      "" if not DEMAIS_TEMPO else f"maquina carregada demais para medir [piso {PISO:.0f} ms, fator x{FATOR:.2f}, teto x{piso.TETO_FATOR:g}]")
+check("tempo total ate 30 s x fator (alvo do contrato)", DT_TOTAL <= 30 * FATOR,
+      f"{DT_TOTAL:.2f} s, limite efetivo {30 * FATOR:.1f} s [piso {PISO:.0f} ms, referencia {piso.PISO_REFERENCIA:.0f} ms, fator x{FATOR:.2f}]")
 if FAILS:
     print(f"FALHOU: {len(FAILS)} prova(s): {FAILS}")
     sys.exit(1)

@@ -20,6 +20,7 @@ import os
 import re
 
 import espinha
+import ledger
 import paths
 import trava
 
@@ -103,7 +104,7 @@ def achar_escopo(path: str, cwd: str = "") -> dict | None:
 
 
 def _sidecar() -> str:
-    return paths.ledger_path() + ".grafo.json"
+    return ledger.sidecar_path(paths.ledger_path(), "grafo")
 
 
 def _ler() -> dict:
@@ -128,15 +129,29 @@ def gate_desligado() -> bool:
     return os.path.exists(os.path.join(paths.studio_root(), ".claude", "graph-gate.off"))
 
 
-def modo_do_host(host: str) -> str:
+def _matriz_do_host(host: str) -> dict:
     try:
         with open(os.path.join(espinha.V2, "adapters", "matriz.json"), "r", encoding="utf-8") as fh:
-            return str((json.load(fh).get(host) or {}).get("graph_gate") or "avisa")
+            ent = json.load(fh).get(host)
+        return ent if isinstance(ent, dict) else {}
     except (OSError, json.JSONDecodeError):
-        return "avisa"
+        return {}
 
 
-def registrar_leitura(ledger_mod, session: str, path: str = "", command: str = "", cwd: str = "") -> dict:
+def modo_do_host(host: str, sub: bool = False) -> str:
+    """`sub`: o ator e um sub-agente. O host nem sempre ve a leitura do mapa DELE (Claude Code nao hooka
+    Read e a trava nunca le o transcript do sub-agente), entao `graph_gate_sub` pode rebaixar para avisa."""
+    ent = _matriz_do_host(host)
+    if sub:
+        return str(ent.get("graph_gate_sub") or ent.get("graph_gate") or "avisa")
+    return str(ent.get("graph_gate") or "avisa")
+
+
+def _e_sub(ator: str) -> bool:
+    return bool(ator) and ator not in ("principal", "desconhecido")
+
+
+def registrar_leitura(ledger_mod, session: str, path: str = "", command: str = "", cwd: str = "", ator: str = "") -> dict:
     """Marca que a sessao CONSULTOU o mapa/indice. So conta: GRAPH_REPORT.md, graph.json, wiki/index.md,
     ou comando `graphify query|path|explain` (esse vale para qualquer escopo: escopo `*`)."""
     if not session:
@@ -153,13 +168,14 @@ def registrar_leitura(ledger_mod, session: str, path: str = "", command: str = "
         return {"ok": True, "registrado": False}
     with trava.trava(_sidecar()):  # 2.1.3: ler-alterar-gravar sob lock (duas sessoes nao se apagam)
         d = _ler()
-        ent = d.setdefault(session, {}).setdefault(escopo, {})
+        ent = d.setdefault(ledger_mod.chave_ator(session, ator), {}).setdefault(escopo, {})
         primeira = not ent.get("lido")
         if primeira:
             ent["lido"] = True
             _gravar(d)
     if primeira:
-        ledger_mod.append_event(paths.ledger_path(), {"event": "graph_read", "session_id": session, "scope": escopo})
+        ledger_mod.append_event(paths.ledger_path(), {"event": "graph_read", "session_id": session, "scope": escopo,
+                                                      "ator": ator or "desconhecido"})
     return {"ok": True, "registrado": True, "escopo": escopo}
 
 
@@ -221,7 +237,7 @@ def _escopos_da_raiz() -> list[dict]:
     return achados
 
 
-def checar(ledger_mod, session: str, tool: str, path: str, cwd: str, host: str, transcript: str = "") -> dict:
+def checar(ledger_mod, session: str, tool: str, path: str, cwd: str, host: str, transcript: str = "", ator: str = "") -> dict:
     """Varredura (Grep/Glob) de `path`. Levanta Recusa('grafo_nao_lido') quando o host bloqueia e a
     sessao nao leu o mapa do escopo; senao devolve {"ok":True,"acao":"libera"|"avisa"}."""
     if not session:
@@ -233,34 +249,52 @@ def checar(ledger_mod, session: str, tool: str, path: str, cwd: str, host: str, 
         achados = _escopos_da_raiz() if _n(os.path.abspath(cwd or os.getcwd())).lower().rstrip("/") == _n(paths.studio_root()).lower().rstrip("/") else []
         res = None
         for a in achados:  # varredura da raiz = varredura de TODOS os escopos com mapa (o 1o nao lido barra/avisa)
-            r = _checar_escopo(ledger_mod, session, tool, a, host, transcript)
+            r = _checar_escopo(ledger_mod, session, tool, a, host, transcript, ator)
             if res is None or r.get("acao") == "avisa" and res.get("acao") != "avisa":
                 res = r
         return res or {"ok": True, "acao": "libera", "motivo": "sem mapa neste escopo"}
     if achado is None:
         return {"ok": True, "acao": "libera", "motivo": "sem mapa neste escopo"}
-    return _checar_escopo(ledger_mod, session, tool, achado, host, transcript)
+    return _checar_escopo(ledger_mod, session, tool, achado, host, transcript, ator)
 
 
-def _checar_escopo(ledger_mod, session: str, tool: str, achado: dict, host: str, transcript: str) -> dict:
+def _checar_escopo(ledger_mod, session: str, tool: str, achado: dict, host: str, transcript: str, ator: str = "") -> dict:
     escopo = achado["escopo"]
+    sub = _e_sub(ator)
+    quem = ator or "desconhecido"
+    # host que declara nao informar identidade (matriz `identidade: false`) e chamada sem ator: avisa e
+    # registra `furo_identidade`, nunca bloqueia as cegas (nao da pra saber de QUEM e a varredura)
+    furo = (not ator) and _matriz_do_host(host).get("identidade") is False
     with trava.trava(_sidecar()):  # 2.1.3: ler-alterar-gravar sob lock
         d = _ler()
-        sess = d.setdefault(session, {})
+        sess = d.setdefault(ledger_mod.chave_ator(session, ator), {})
         ent = sess.setdefault(escopo, {})
         lido = bool(ent.get("lido") or (sess.get("*") or {}).get("lido"))
-        if not lido and _lido_no_transcript(transcript, achado["mapa"], escopo):
+        # transcript so da sessao PRINCIPAL: a trava nunca le o transcript de um sub-agente (F2, item 4)
+        if not lido and not sub and _lido_no_transcript(transcript, achado["mapa"], escopo):
             lido = ent["lido"] = True
             ledger_mod.append_event(paths.ledger_path(), {"event": "graph_read", "session_id": session, "scope": escopo,
-                                                          "fonte": "transcript"})
+                                                          "fonte": "transcript", "ator": quem})
+        # F3: o recibo do pacote (gravado no PreToolUse do Agent) vale como leitura do mapa para o sub-agente
+        if not lido and sub:
+            import pacote
+            h = pacote.tem_recibo(session, ator, escopo)
+            if h:
+                lido = ent["lido"] = True
+                ledger_mod.append_event(paths.ledger_path(), {"event": "graph_read", "session_id": session, "scope": escopo,
+                                                              "fonte": "pacote", "pacote": h, "ator": quem})
         if lido and ent.get("varreu"):
             return {"ok": True, "acao": "libera", "escopo": escopo}
         desligado = gate_desligado()
-        modo = modo_do_host(host)
+        modo = "avisa" if furo else modo_do_host(host, sub)
+        if furo and not sess.get("_furo_" + host):
+            sess["_furo_" + host] = True
+            ledger_mod.append_event(paths.ledger_path(), {"event": "furo_identidade", "session_id": session,
+                                                          "host": host, "tool": tool, "ator": quem})
         acao = "libera" if lido else ("bloqueia" if (modo == "bloqueia" and not desligado) else "avisa")
         if not (ent.get("varreu") or ent.get("barrado")):  # a medida: 1 evento por (sessao, escopo), mesmo com o bloqueio desligado
             ledger_mod.append_event(paths.ledger_path(), {"event": "graph_scan", "session_id": session, "scope": escopo,
-                                                          "tool": tool, "lido_antes": lido, "acao": acao,
+                                                          "tool": tool, "lido_antes": lido, "acao": acao, "ator": quem,
                                                           "bloqueio_desligado": desligado})
         ent["varreduras"] = int(ent.get("varreduras", 0)) + 1
         ent["barrado" if acao == "bloqueia" else "varreu"] = True
@@ -272,4 +306,6 @@ def _checar_escopo(ledger_mod, session: str, tool: str, achado: dict, host: str,
            "Interruptor de emergencia: ALIA_GRAPH_GATE_OFF=1 ou .claude/graph-gate.off.")
     if acao == "bloqueia":
         raise espinha.Recusa("grafo_nao_lido", msg, escopo=escopo, mapa=achado["mapa"], ferramenta=tool, host=host)
-    return {"ok": True, "acao": "avisa", "aviso": msg, "escopo": escopo, "mapa": achado["mapa"]}
+    if furo:
+        msg += f" [furo_identidade: o host {host} nao informa quem age; a trava avisa e nao bloqueia]"
+    return {"ok": True, "acao": "avisa", "aviso": msg, "escopo": escopo, "mapa": achado["mapa"], "furo_identidade": bool(furo)}

@@ -30,6 +30,11 @@ def _sandbox_tempdir(prefix: str) -> str:
     atexit.register(shutil.rmtree, d, ignore_errors=True)
     return d
 SANDBOX = _sandbox_tempdir("alia-v2-run-proofs-")
+# TASK-1020: `engine/` so e kernel com raiz de motor ao lado (AGENTS.md + CONTRACTS.md); raiz de motor de teste
+MOTOR_RAIZ = _sandbox_tempdir("alia-v2-motor-").replace("\\", "/")
+os.makedirs(MOTOR_RAIZ + "/v2", exist_ok=True)
+for _m in ("AGENTS.md", "v2/CONTRACTS.md"):
+    open(MOTOR_RAIZ + "/" + _m, "w").close()
 
 FAILS = []
 # TASK-870: com RUN_PROOFS_RELOGIO=adiado (o check.py liga no pool paralelo) as 3 medidas de LATENCIA nao rodam aqui:
@@ -288,7 +293,7 @@ LEDGER = fresh_sandbox()
 
 # 1) kernel (lista explicita: AGENTS.md, CLAUDE.md, CONTRACTS.md, engine/)
 out, _, _ = run_dispatch({"hook_event_name": "PreToolUse", "tool_name": "Write", "session_id": "s2",
-                           "tool_input": {"file_path": "C:/studio/engine/constitution.md", "content": "x"}})
+                           "tool_input": {"file_path": MOTOR_RAIZ + "/engine/constitution.md", "content": "x"}})
 check("nega escrita em engine/", out["hookSpecificOutput"]["permissionDecision"] == "deny", str(out))
 out, _, _ = run_dispatch({"hook_event_name": "PreToolUse", "tool_name": "Write", "session_id": "s2",
                            "tool_input": {"file_path": "C:/studio/v2/AGENTS.md", "content": "x"}})
@@ -463,7 +468,7 @@ out, _, _ = run_dispatch({"hook_event_name": "PreToolUse", "tool_name": "Write",
 check("nega escrita no kernel da INSTANCIA (raiz do studio/v2/AGENTS.md) - a protecao continua viva",
       out["hookSpecificOutput"]["permissionDecision"] == "deny", str(out))
 out, _, _ = run_dispatch({"hook_event_name": "PreToolUse", "tool_name": "Write", "session_id": "s2",
-                           "tool_input": {"file_path": "C:/instancia-exemplo/engine/constitution.md", "content": "x"}})
+                           "tool_input": {"file_path": MOTOR_RAIZ + "/engine/constitution.md", "content": "x"}})
 check("nega escrita no engine/ da INSTANCIA - a protecao continua viva",
       out["hookSpecificOutput"]["permissionDecision"] == "deny", str(out))
 
