@@ -91,12 +91,16 @@ check("one-liner dentro do perfil e barrado sem baixar nada", "destino nao permi
 
 # ---- guard de superficie num layout temporario (script copiado: ancestrais = so a pasta de teste) ----
 GATE_SRC = SCRIPTS / "check-public-surface.ps1"
+# TASK-1108: o gate delega a regra de id a v2/lib/identity_guard.py (viaja no pacote); a fixture leva os dois
+GUARD_SRC = SCRIPTS.parent / "v2" / "lib" / "identity_guard.py"
 
 
 def surface(files, vault=None, state=None, extra_args=None):
     base = Path(tempfile.mkdtemp(dir=TMP))
     (base / "of" / "scripts").mkdir(parents=True)
     shutil.copy(GATE_SRC, base / "of" / "scripts" / "check-public-surface.ps1")
+    (base / "of" / "v2" / "lib").mkdir(parents=True)
+    shutil.copy(GUARD_SRC, base / "of" / "v2" / "lib" / "identity_guard.py")
     if vault is not None or state is not None:
         (base / "of" / "alia.config.json").write_text(json.dumps({"studio_dir": "studio", "studio": "Acme Studio"}))
         (base / "of" / "studio").mkdir(exist_ok=True)

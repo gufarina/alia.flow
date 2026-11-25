@@ -54,6 +54,9 @@ SANDBOX = _sandbox_tempdir("alia-v2-check-")
 
 FAILS: list[str] = []
 T0 = time.perf_counter()
+sys.path.insert(0, HERE)
+import piso  # noqa: E402  (TASK-1069: o piso da maquina escala os limites de TEMPO; ver proof/piso.py)
+PISO, FATOR, DEMAIS_TEMPO = piso.medir()
 
 
 def check(name: str, cond: bool, detail: str = "") -> None:
@@ -92,6 +95,12 @@ def run_script(path: str) -> tuple[int, str, float]:
     dt = time.perf_counter() - t0
     out = proc.stdout.decode("utf-8", "replace") + proc.stderr.decode("utf-8", "replace")
     return proc.returncode, out, dt
+
+
+def run_script_env(path: str, extra: dict) -> tuple[int, str, float]:
+    t0 = time.perf_counter()
+    proc = subprocess.run([sys.executable, path], stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=_clean_env(extra))
+    return proc.returncode, proc.stdout.decode("utf-8", "replace") + proc.stderr.decode("utf-8", "replace"), time.perf_counter() - t0
 
 
 def run_py(args: list[str]) -> tuple[int, str, float]:
@@ -146,12 +155,18 @@ def collect_script(path: str) -> tuple[int, str, float]:
 _BAIXA = 0x00004000  # BELOW_NORMAL_PRIORITY_CLASS (Windows; noutros SO a flag e ignorada)
 _start_script(os.path.join(HERE, "run_proofs.py"), extra={"RUN_PROOFS_RELOGIO": "adiado"})  # relogio roda isolado (relogio.py)
 for _n in ("test_task.py", "test_ator.py", "test_gate.py", "test_migrate.py", "test_rsi_reincidencia.py", "test_rsi_decisao.py",
-           "test_memoria_check.py", "test_frescor_divida.py", "test_grafo.py", "test_espinha.py", "test_ciclo.py",
-           "test_layout.py", "test_pacote.py", "test_validate.py", "test_licoes.py"):
+           "test_memoria_check.py", "test_frescor_estados.py", "test_grafo.py", "test_espinha.py", "test_ciclo.py",
+           "test_layout.py", "test_pacote.py", "test_validate.py", "test_licoes.py", "test_curta.py"):
     # test_grafo chama `python -m graphify` (pacote instalado no site do USUARIO): so ele mantem o site
     _start_script(os.path.join(HERE, _n), baixa=True, extra={"PYTHONNOUSERSITE": ""} if _n == "test_grafo.py" else None)
 for _n in ("test_risk.py", "test_slice.py"):
     _start_script(os.path.join(V2, "flow", _n), baixa=True)
+# TASK-1108: mutante do relogio (dispatch que dorme 1 s) sobe agora; ver a coleta perto de "relogio isolado".
+_mut_rl = os.path.join(SANDBOX, "dispatch_lento.py")
+with open(_mut_rl, "w", encoding="utf-8") as _fh:
+    _fh.write("import runpy, time\ntime.sleep(1.0)\nrunpy.run_path(%r, run_name='__main__')\n" % os.path.join(V2, "hooks", "dispatch.py"))
+_MUT_RL_PATH = os.path.join(HERE, "relogio.py")
+_start_script(_MUT_RL_PATH, baixa=True, extra={"RELOGIO_DISPATCH": _mut_rl, "RELOGIO_N": "1"})
 
 # 2.1.5 (tempo): os dois blocos mais lentos da thread principal (3 chamadas do register-task.ps1 e 2 do
 # update-online.ps1, todas powershell) sobem AQUI, junto do pool, e o resultado e coletado onde as provas sempre
@@ -566,6 +581,9 @@ check("negativo: id colado por hifen/underscore (fronteira) NAO conta como vazam
 # desta maquina (nunca cravados aqui) para provar as duas pontas com a MESMA regra de
 # check-public-surface.ps1 - sem piso/excecao inventada so pra id curto.
 _ids_r2, _ = identity_guard.find_operator_client_ids()
+# TASK-1106: id que e palavra do proprio produto so acusa em contexto de Client (provado abaixo);
+# os testes de palavra inteira usam os ids que seguem a regra comum.
+_ids_r2 = [i for i in _ids_r2 if not identity_guard._is_palavra_do_produto(i)]
 if _ids_r2:
     _id_curto = min(_ids_r2, key=len)
     _colado = "prefixo" + _id_curto + "sufixo"
@@ -589,6 +607,28 @@ if _ids_r2:
             check(f"(a) negativo R2: dono real do GitHub em scripts/install.ps1 NAO casa nenhum id de Client "
                   "real colado (mesma regra de check-public-surface.ps1, sem piso inventado)",
                   _leak_owner_r2 is None, str(_leak_owner_r2))
+
+_pw = "integri" "dade"  # montado em pedacos: este arquivo ship e o proprio guard o reprovaria em contexto
+_ids_pp = [_pw, "cliente-exemplo"]
+_pp = lambda t: identity_guard.find_identity_leak_with(t, _ids_pp, [], [])
+check("palavra do produto: a palavra solta NAO acusa",
+      _pp("a " + _pw + " do dado e do " + _pw.upper()) is None, str(_pp("a " + _pw + " do dado")))
+check("palavra do produto: clients/<id>/ (barra normal e invertida) no pacote REPROVA",
+      _pp("pasta clients/" + _pw + "/squad") is not None and _pp("C:\\x\\clients\\" + _pw + "\\a") is not None, "")
+check("palavra do produto: agente <id>-vector no pacote REPROVA",
+      _pp("delegue a " + _pw + "-vector agora") is not None, "")
+check("palavra do produto: id no state.json REPROVA",
+      _pp('{"id": "' + _pw + '"}') is not None, "")
+check("palavra do produto: prosa 'o Client <id> pediu' REPROVA",
+      _pp("o Client " + _pw + " pediu") is not None, "")
+check("palavra do produto: 'client: <id>' (sem aspas) REPROVA",
+      _pp("client: " + _pw) is not None, "")
+check("palavra do produto: campo JSON \"client_id\" REPROVA",
+      _pp('{"client_id": "' + _pw + '"}') is not None, "")
+check("palavra do produto: prosa legitima 'a <id> do cliente' NAO acusa",
+      _pp("a " + _pw + " do cliente e do client") is None, "")
+check("palavra do produto: outro id (cliente-exemplo) continua reprovando como palavra solta",
+      _pp("o Client cliente-exemplo pediu") is not None, "")
 
 _leak_clean = identity_guard.find_identity_leak("texto generico sem nada sensivel", start=_id_fixture_dir)
 check("negativo: texto limpo nao acusa nada", _leak_clean is None, str(_leak_clean))
@@ -866,10 +906,16 @@ def _fr_root() -> str:
 
 def _fr_touch(path: str, dias_atras: float = 0.0) -> None:
     os.makedirs(os.path.dirname(path), exist_ok=True)
+    autentico = path.endswith("graph.json")  # 2.2.2: mapa vale so com nodes + GRAPH_REPORT.md ao lado
     with open(path, "w", encoding="utf-8") as fh:
-        fh.write("x")
+        fh.write(json.dumps({"nodes": [{"id": "a"}], "links": []}) if autentico else "x")
     t = time.time() - dias_atras * 86400
     os.utime(path, (t, t))
+    if autentico:
+        rep = os.path.join(os.path.dirname(path), "GRAPH_REPORT.md")
+        with open(rep, "w", encoding="utf-8") as fh:
+            fh.write("# God Nodes\n")
+        os.utime(rep, (t, t))
 
 
 # (a) mapa com 11 curados mais novos que o mapa = VELHO
@@ -896,34 +942,6 @@ _fr_touch(os.path.join(_fr_c_know, "graphify-out", "graph.json"), dias_atras=30)
 _fr_touch(os.path.join(_fr_c_know, "nota.md"), dias_atras=40)  # mais velho que o mapa
 _r_c = _fr.avaliar_client(_fr_c, "acme")
 check("(c) mapa de 30 dias sem nada mais novo = OK (parado nao e VELHO)", _r_c["mapa"]["veredito"] == "OK", str(_r_c["mapa"]))
-
-# (d) divida: data futura cala (valida); vencida NAO cala; sem data reconhecivel NAO cala
-_fr_d = _fr_root()
-_fr_d_arq = os.path.join(_fr_d, "studio", "conhecimento-dividas.txt")
-os.makedirs(os.path.dirname(_fr_d_arq), exist_ok=True)
-_amanha = (datetime.now(timezone.utc) + timedelta(days=1)).strftime("%Y-%m-%d")
-_ontem = (datetime.now(timezone.utc) - timedelta(days=1)).strftime("%Y-%m-%d")
-with open(_fr_d_arq, "w", encoding="utf-8") as fh:
-    fh.write(f"acme {_amanha} motivo futuro\n")
-_div_futura = _fr._checar_divida(_fr_d, "acme")
-check("(d) divida com data futura fica valida (cala)", _div_futura["valida"] == _amanha, str(_div_futura))
-with open(_fr_d_arq, "w", encoding="utf-8") as fh:
-    fh.write(f"acme {_ontem} motivo vencido\n")
-_div_vencida = _fr._checar_divida(_fr_d, "acme")
-check("(d) divida vencida NAO cala (vira divida_vencida)",
-      _div_vencida["valida"] is None and _div_vencida["vencida"] == _ontem, str(_div_vencida))
-with open(_fr_d_arq, "w", encoding="utf-8") as fh:
-    fh.write("acme sem-data motivo\n")
-_div_sem_data = _fr._checar_divida(_fr_d, "acme")
-check("(d) linha sem data reconhecivel NAO cala nada",
-      (_div_sem_data["valida"], _div_sem_data["vencida"]) == (None, None), str(_div_sem_data))
-
-_longe = (datetime.now(timezone.utc) + timedelta(days=60)).strftime("%Y-%m-%d")
-with open(_fr_d_arq, "w", encoding="utf-8") as fh:
-    fh.write(f"acme {_longe} prazo longo demais\n")
-_div_longa = _fr._checar_divida(_fr_d, "acme")
-check("(d) divida com prazo acima do teto NAO cala (prazo longo = sem prazo)",
-      _div_longa["valida"] is None, str(_div_longa))
 
 # (i) CHANGELOG fora de ordem: vale a MAIOR versao, nao a primeira linha do arquivo
 _fr_i = _fr_root()
@@ -1009,6 +1027,7 @@ _fr_h_ok = _fr_root()
 with open(os.path.join(_fr_h_ok, "state.json"), "w", encoding="utf-8") as fh:
     json.dump({"clients": [{"id": "acme", "status": "active"}]}, fh)
 _fr_touch(os.path.join(_fr_h_ok, "clients", "acme", "squad", "knowledge", "graphify-out", "graph.json"), dias_atras=1)
+_fr_touch(os.path.join(_fr_h_ok, "clients", "acme", "squad", "knowledge", "edges.json"), dias_atras=0)
 _env_h = _clean_env({"CLAUDE_PROJECT_DIR": _fr_h_ok, "ALIA_LEDGER_PATH": os.path.join(_fr_h_ok, "activity.jsonl")})
 _proc_h = subprocess.run([sys.executable, os.path.join(V2, "hooks", "dispatch.py")],
                           input=json.dumps({"hook_event_name": "SessionStart", "source": "startup",
@@ -1108,6 +1127,7 @@ _fr_hcli_ok = _fr_root()
 with open(os.path.join(_fr_hcli_ok, "state.json"), "w", encoding="utf-8") as fh:
     json.dump({"clients": [{"id": "acme", "status": "active"}]}, fh)
 _fr_touch(os.path.join(_fr_hcli_ok, "clients", "acme", "squad", "knowledge", "graphify-out", "graph.json"), dias_atras=1)
+_fr_touch(os.path.join(_fr_hcli_ok, "clients", "acme", "squad", "knowledge", "edges.json"), dias_atras=0)
 _proc_check_ok = subprocess.run([sys.executable, os.path.join(V2, "bin", "frescor.py"),
                                   "--root", _fr_hcli_ok, "--check"],
                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=_clean_env())
@@ -1118,8 +1138,8 @@ print("\n=== TASK-845: publicacao, segredo, kernel na instancia, fechamento com 
 _DISPATCH_845 = os.path.join(V2, "hooks", "dispatch.py")
 
 
-def _disp845(event: dict, project_dir: str) -> dict:
-    env = _clean_env({"ALIA_LEDGER_PATH": os.path.join(_T845, "activity.jsonl"),
+def _disp845(event: dict, project_dir: str, ledger: str = "activity.jsonl") -> dict:
+    env = _clean_env({"ALIA_LEDGER_PATH": os.path.join(_T845, ledger),
                       "CLAUDE_PROJECT_DIR": project_dir})
     proc = subprocess.run([sys.executable, _DISPATCH_845], input=json.dumps(event).encode("utf-8"),
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env)
@@ -1155,17 +1175,27 @@ def _grava_marcador(head) -> None:
         json.dump({"ts": "agora", "head": head, "repo": _repo845}, fh)
 
 
-_grava_marcador(None)
-check("E01 negativo: marcador com head null nao libera publicacao",
-      _negou845(_disp845(_push, _repo845)))
-_grava_marcador("0" * 40)
-check("E01 negativo: marcador com HEAD diferente do repo alvo nao libera",
-      _negou845(_disp845(_push, _repo845)))
-_grava_marcador(_head845)
-_out845 = _disp845(_push, _repo845)
-check("E01 positivo: sessao principal com HEAD igual publica", _out845 == {}, str(_out845))
-check("E01 negativo: o mesmo push com agent_id (sub-agente) e negado, mesmo com marcador valido",
-      _negou845(_disp845(dict(_push, agent_id="warden-1"), _repo845)))
+
+# TASK-1108 (tempo): os 16 disparos do hook eram em fila (~1,35 s cada). Agora TODOS sobem juntos num pool; a
+# cadeia E01 (marcador de arquivo, ordem importa) roda em serie dentro de UMA thread, e cada disparo independente
+# usa o proprio ledger (nenhum enxerga a escrita do outro). Os checks abaixo so COLETAM, na mesma ordem e com as mesmas
+# condicoes de sempre.
+import concurrent.futures as _cf845  # noqa: E402
+_pool845 = _cf845.ThreadPoolExecutor(max_workers=8)
+
+
+def _cadeia_e01() -> list:
+    _grava_marcador(None)
+    r1 = _disp845(_push, _repo845, "led-e01.jsonl")
+    _grava_marcador("0" * 40)
+    r2 = _disp845(_push, _repo845, "led-e01.jsonl")
+    _grava_marcador(_head845)
+    r3 = _disp845(_push, _repo845, "led-e01.jsonl")
+    r4 = _disp845(dict(_push, agent_id="warden-1"), _repo845, "led-e01.jsonl")
+    return [r1, r2, r3, r4]
+
+
+_f_e01 = _pool845.submit(_cadeia_e01)
 
 # item 2 (E03): um valor falso por formato, montado por concatenacao (este arquivo nao dispara)
 _formatos845 = {
@@ -1180,18 +1210,32 @@ _formatos845 = {
     "NOME_TOKEN=": "GH_TO" + "KEN=" + "K" * 30,
     "NOME_SECRET=": "CLIENT_SEC" + "RET=" + "L" * 30,
 }
-for _nome845, _valor845 in _formatos845.items():
+_f_e03 = {}
+for _i845, (_nome845, _valor845) in enumerate(_formatos845.items()):
     _ev = {"hook_event_name": "PreToolUse", "tool_name": "Write", "session_id": "t845",
            "tool_input": {"file_path": os.path.join(_T845, "nota.md"), "content": "x " + _valor845}}
-    check(f"E03 negativo: trava de segredo nega {_nome845}", _negou845(_disp845(_ev, _T845)))
+    _f_e03[_nome845] = _pool845.submit(_disp845, _ev, _T845, f"led-e03-{_i845}.jsonl")
 _limpo845 = "o token mora no cofre; MAX_TOKEN=4096; ver GITHUB_TOKEN no ambiente"
-_out845 = _disp845({"hook_event_name": "PreToolUse", "tool_name": "Write", "session_id": "t845",
-                    "tool_input": {"file_path": os.path.join(_T845, "nota.md"), "content": _limpo845}}, _T845)
-check("E03 positivo: texto que so cita nome de chave passa", _out845 == {}, str(_out845))
-_out845 = _disp845({"hook_event_name": "PreToolUse", "tool_name": "NotebookEdit", "session_id": "t845",
+_f_limpo845 = _pool845.submit(_disp845, {"hook_event_name": "PreToolUse", "tool_name": "Write", "session_id": "t845",
+                    "tool_input": {"file_path": os.path.join(_T845, "nota.md"), "content": _limpo845}}, _T845, "led-limpo.jsonl")
+_f_nb845 = _pool845.submit(_disp845, {"hook_event_name": "PreToolUse", "tool_name": "NotebookEdit", "session_id": "t845",
                     "tool_input": {"notebook_path": os.path.join(_T845, "n.ipynb"),
-                                   "new_source": _formatos845["ghp_"]}}, _T845)
+                                   "new_source": _formatos845["ghp_"]}}, _T845, "led-nb.jsonl")
+
+_r_e01 = _f_e01.result()
+check("E01 negativo: marcador com head null nao libera publicacao", _negou845(_r_e01[0]))
+check("E01 negativo: marcador com HEAD diferente do repo alvo nao libera", _negou845(_r_e01[1]))
+_out845 = _r_e01[2]
+check("E01 positivo: sessao principal com HEAD igual publica", _out845 == {}, str(_out845))
+check("E01 negativo: o mesmo push com agent_id (sub-agente) e negado, mesmo com marcador valido",
+      _negou845(_r_e01[3]))
+for _nome845, _f in _f_e03.items():
+    check(f"E03 negativo: trava de segredo nega {_nome845}", _negou845(_f.result()))
+_out845 = _f_limpo845.result()
+check("E03 positivo: texto que so cita nome de chave passa", _out845 == {}, str(_out845))
+_out845 = _f_nb845.result()
 check("E21 negativo: NotebookEdit com segredo tambem e negado", _negou845(_out845), str(_out845))
+_pool845.shutdown()
 
 # item 3 (E02): CLAUDE.md da instancia passa a importar @AGENTS.md, sem perder o texto dela
 _alvo845 = os.path.join(_T845, "instancia")
@@ -1715,6 +1759,45 @@ check("public-surface: NEGATIVO - mutante sem agulhas deixa o e-mail pessoal pas
 check("public-surface: NEGATIVO - mutante sem conferencia de autoria deixa o autor pessoal passar",
       "autoria:" not in _cps_saida["sem autoria"], "")
 
+# TASK-1108: UMA regra de id. O ps1 nao tem regex propria; delega a identity_guard.py. Fixture com registro
+# de Clients {integridade (palavra do produto), cliente-exemplo (id comum)} e o ps1 + o modulo copiados.
+_idx = os.path.join(os.path.realpath(_cps_fx), "idfx")
+os.makedirs(os.path.join(_idx, "scripts")); os.makedirs(os.path.join(_idx, "v2", "lib")); os.makedirs(os.path.join(_idx, "repo"))
+open(os.path.join(_idx, "alia.config.json"), "w", encoding="utf-8").write('{"studio_dir": ".", "studio": "Estudio Fx"}')
+open(os.path.join(_idx, "state.json"), "w", encoding="utf-8").write(json.dumps({"clients": [{"id": "integri" "dade"}, {"id": "cliente-exemplo"}]}))
+_IDG = os.path.join(V2, "lib", "identity_guard.py")
+_idg_src = open(_IDG, encoding="utf-8", newline="").read()
+shutil.copy(_CPS, os.path.join(_idx, "scripts", "check-public-surface.ps1"))
+open(os.path.join(_idx, "v2", "lib", "identity_guard.py"), "w", encoding="utf-8", newline="").write(_idg_src)
+_PI = "integri" "dade"  # partido: a varredura de identidade do proprio check.py nao pode ver o id junto
+for _n, _t in {"solta.md": f"a {_PI} referencial do banco e a {_PI} do dado\n",
+               "ctx-pasta.md": f"ver clients/{_PI}/squad\n", "ctx-agente.md": f"chame {_PI}-vector\n",
+               "ctx-prosa.md": f"o Client {_PI} pediu\n", "outro-id.md": "o cliente-exemplo pediu isso\n"}.items():
+    open(os.path.join(_idx, "repo", _n), "w", encoding="utf-8").write(_t)
+
+
+def _idx_start(base: str) -> subprocess.Popen:
+    return subprocess.Popen(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                             os.path.join(base, "scripts", "check-public-surface.ps1"), "-Repo", os.path.join(base, "repo"),
+                             "-RequireIdentityRegistry"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=_clean_env())
+
+
+_idx_m = _idx + "-mut"  # mutante: o modulo sem 'integridade' no conjunto, em paralelo (a prova tem teto de tempo)
+shutil.copytree(_idx, _idx_m)
+open(os.path.join(_idx_m, "v2", "lib", "identity_guard.py"), "w", encoding="utf-8", newline="").write(
+    _idg_src.replace('_ID_PALAVRA_DO_PRODUTO = {"integri' 'dade"}', '_ID_PALAVRA_DO_PRODUTO = set()', 1))
+_idx_p, _idx_pm = _idx_start(_idx), _idx_start(_idx_m)
+_idx_out = _idx_p.communicate()[0].decode("utf-8", "replace")
+_idx_mut = _idx_pm.communicate()[0].decode("utf-8", "replace")
+check("public-surface id: palavra solta do produto ('integridade') NAO reprova", "vazou: solta.md" not in _idx_out, _idx_out[-300:])
+check("public-surface id: clients/<id>/ reprova", "vazou: ctx-pasta.md" in _idx_out, "")
+check("public-surface id: <id>-agente reprova", "vazou: ctx-agente.md" in _idx_out, "")
+check("public-surface id: prosa 'Client <id>' reprova", "vazou: ctx-prosa.md" in _idx_out, "")
+check("public-surface id: todo outro id continua reprovando como palavra inteira", "vazou: outro-id.md" in _idx_out, "")
+check("public-surface id: NEGATIVO - sem 'integridade' no modulo, a palavra solta reprova (o ps1 DELEGA, nao tem regra propria)",
+      "vazou: solta.md" in _idx_mut, _idx_mut[-300:])
+check("public-surface id: o ps1 nao tem regex propria de id", "$idRegex" not in _cps_src and "$idPattern" not in _cps_src, "")
+
 # ---------------------------------------------------------------------------
 print("\n=== law-ledger - COBERTA exige teste que EXISTE (fim dos testes fantasmas) ===")
 # copia de empacotamento = a que nao leva o empacotador (scripts/package-release.ps1 e oficina-only), onde quer que
@@ -1811,7 +1894,7 @@ print("\n=== provas ligadas (RSI reincidencia, memoria_check, divida renovavel, 
 for _tn, _rot in (("test_rsi_reincidencia.py", "rsi_reincidencia.py (teste de reincidencia por aprendizado, com negativo)"),
                   ("test_rsi_decisao.py", "rsi_decisao.py (L91: padrao sem decisao em 3 dias reprova, com negativo)"),
                   ("test_memoria_check.py", "memoria_check.py (orfa + valido_de, com negativo)"),
-                  ("test_frescor_divida.py", "frescor: divida renovavel no maximo 1 vez"),
+                  ("test_frescor_estados.py", "frescor: estados do Client, sem divida, fechamento refaz indice e marca mapa (com negativo)"),
                   ("test_grafo.py", "grafo_saude / grafo_uso"),
                   ("test_espinha.py", "espinha: CLI alia, schema, adaptadores, trava do grafo/wiki (cada recusa com mutante)"),
                   ("test_layout.py", "layout: portao de pastas (caminho novo bloqueia, existente passa, cada regra com mutante)")):
@@ -1845,10 +1928,6 @@ check("agentes_velhos: bundle com hash igual ao da fonte NAO e velho", _fr.agent
 open(os.path.join(_av_src, "leitor.md"), "wb").write(b"persona v2 editada\n")
 _av_v = _fr.agentes_velhos(_av)
 check("agentes_velhos: persona editada depois de gerar = [AGENTE VELHO]", [v["arquivo"] for v in _av_v] == ["macro-leitor.md"], str(_av_v))
-_av_div = (datetime.now(timezone.utc) + timedelta(days=3)).strftime("%Y-%m-%d")
-open(os.path.join(_av, "studio", "conhecimento-dividas.txt"), "w", encoding="utf-8").write(f"macro {_av_div} refazendo\n")
-check("agentes_velhos: divida com prazo cala (mesma regra do mapa)", _fr.agentes_velhos(_av) == [], "")
-os.remove(os.path.join(_av, "studio", "conhecimento-dividas.txt"))
 _fr_src_txt = open(os.path.join(V2, "lib", "frescor.py"), encoding="utf-8").read()
 _av_ponto = "if esperado is None or esperado == achados[-1]:"
 check("agentes_velhos: ponto de mutacao existe", _av_ponto in _fr_src_txt, "")
@@ -1976,7 +2055,16 @@ check("nenhuma prova pulada na copia de empacotamento (SKIP so e tolerado no est
 print("\n=== relogio isolado (serie, depois do pool paralelo) ===")
 _rl_rc, _rl_out, _rl_dt = run_script(os.path.join(HERE, "relogio.py"))
 print(_rl_out.strip())
-check("relogio.py (mediana quente < 150 ms, Stop < 300 ms, Stop 50 mil linhas < 300 ms) sai verde", _rl_rc == 0, f"{_rl_dt*1000:.0f} ms")
+check("relogio.py (mediana quente < 150 ms, Stop < 300 ms, Stop 50 mil linhas < 300 ms, x fator do piso) sai verde", _rl_rc == 0, f"{_rl_dt*1000:.0f} ms")
+# TASK-1069, prova pelo negativo: um dispatch que DORME 1 s (maior que o limite no teto do fator: 900 ms) tem que reprovar o relogio
+# MESMO com o fator aplicado; sem isso o fator seria um jeito de desligar o portao. O duplo so atrasa e delega ao real.
+# TASK-1108 (tempo): o mutante sobe no topo, junto do pool (ele so precisa REPROVAR; carga so o faz reprovar mais), e e coletado aqui.
+_mrc, _mout, _ = collect_script(_MUT_RL_PATH)
+check("negativo relogio: dispatch lento (sleep 1 s) REPROVA mesmo com o fator aplicado", _mrc != 0 and "limite efetivo" in _mout, _mout[-200:] if _mrc == 0 else "")
+check("piso: acima do teto a prova FALHA (maquina carregada demais) e abaixo da referencia o fator e 1",
+      piso.calcular(piso.PISO_REFERENCIA * piso.TETO_FATOR * 1.1)[1] and not piso.calcular(piso.PISO_REFERENCIA * 2)[1]
+      and piso.calcular(piso.PISO_REFERENCIA / 2)[0] == 1.0)
+print(f"[MEDIDO] piso {PISO:.0f} ms, referencia {piso.PISO_REFERENCIA:.0f} ms, fator x{FATOR:.2f} (teto x{piso.TETO_FATOR:g})")
 
 # TASK-886: TRAVA DE SINTAXE. task.py saiu com um "\n" virado quebra de linha real e o `task close` morreu em producao sem
 # nenhuma prova ver. Todo .py de v2/bin e v2/lib precisa compilar (compile), senao o check reprova.
@@ -2003,7 +2091,10 @@ check("negativo sintaxe: string com quebra de linha real e PEGA pelo detector", 
 
 DT_TOTAL = time.perf_counter() - T0
 print(f"\n=== resultado ({DT_TOTAL:.2f} s) ===")
-check("tempo total ate 30 s (alvo do contrato)", DT_TOTAL <= 30, f"{DT_TOTAL:.2f} s")
+check("maquina nao carregada demais para medir o tempo (fator abaixo do teto)", not DEMAIS_TEMPO,
+      "" if not DEMAIS_TEMPO else f"maquina carregada demais para medir [piso {PISO:.0f} ms, fator x{FATOR:.2f}, teto x{piso.TETO_FATOR:g}]")
+check("tempo total ate 30 s x fator (alvo do contrato)", DT_TOTAL <= 30 * FATOR,
+      f"{DT_TOTAL:.2f} s, limite efetivo {30 * FATOR:.1f} s [piso {PISO:.0f} ms, referencia {piso.PISO_REFERENCIA:.0f} ms, fator x{FATOR:.2f}]")
 if FAILS:
     print(f"FALHOU: {len(FAILS)} prova(s): {FAILS}")
     sys.exit(1)

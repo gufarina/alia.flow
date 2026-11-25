@@ -5,9 +5,9 @@
 Uso:
   python frescor.py --root <estudio> [--client <id>] [--json] [--check]
 
-Sem --client, roda sobre todos os Clients ativos (status != arquivado/pontual, ver
+Sem --client, roda sobre todos os Clients ativos (status ativo; arquivado/retired/pontual ficam fora, ver
 lib/frescor.py::clientes_ativos). --check sai 1 se algum Client ativo estiver VELHO
-(CALADO_ATE por divida valida nunca conta como falha - a divida existe exatamente para isso).
+(sem lista de dividas desde a 2.2.0: o fechamento da Task refaz o indice e marca o mapa).
 
 So biblioteca padrao. UTF-8 explicito. Saida sempre 1 objeto JSON (com --json) ou 1 linha por
 Client (sem --json) em stdout; exit 0/1.

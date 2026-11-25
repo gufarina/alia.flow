@@ -14,6 +14,7 @@
     "nomes": ["CLAIMS.md", "BRAND.md", "PRD.md"],
     "onde": "clients/alia-flow-lab/docs/"
   },
+  "clients_opacos": ["_arquivo"],
   "client_com_codigo_se_tem": ["package.json", "Cargo.toml"],
   "perfis": {
     "estudio": {

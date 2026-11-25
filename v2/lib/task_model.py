@@ -11,6 +11,7 @@ de arquivo que a propria validacao de fatia exige.
 """
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import sys
@@ -36,6 +37,7 @@ TRANSICOES_VALIDAS = {
 }
 
 
+FAIXAS_VALIDAS = ("curta",)
 MOTIVOS_RETIRADA = ("superada", "abandonada")
 
 # Fases do loop (F1, TASK-956). Os 5 nomes do protocolo seguem contrato (CONTRACTS.md, mapeamento 5 -> 7).
@@ -292,10 +294,30 @@ def abrir(brief: dict, clients_validos: list[str], projetos_cadastrados: dict, b
     return task
 
 
-def _fonte_evidencia_veredito(task_id: str, events: list[dict]) -> Optional[str]:
+def _sha_arquivo(caminho: str) -> Optional[str]:
+    try:
+        with open(caminho, "rb") as fh:
+            return hashlib.sha256(fh.read()).hexdigest()
+    except OSError:
+        return None
+
+
+def marcar_faixa(task: dict, faixa: str) -> dict:
+    """Marca a faixa de execucao da Task (campo proprio; `modo` segue sendo o do risco). Devolve uma COPIA."""
+    if faixa not in FAIXAS_VALIDAS:
+        raise TaskError("faixa desconhecida", regra="faixa_invalida", faixa_recebida=faixa)
+    nova = dict(task)
+    nova["faixa"] = faixa
+    return nova
+
+
+def _fonte_evidencia_veredito(task_id: str, events: list[dict], faixa: Optional[str] = None) -> Optional[str]:
     """Evidencia de veredito = evento de revisor no ledger (`review_verdict` com este
     task_id) OU saida do gate-check para este task_id (`gate_check`). O texto que quem fecha
-    digita em --veredito NUNCA basta sozinho - e so o rotulo, nao a prova."""
+    digita em --veredito NUNCA basta sozinho - e so o rotulo, nao a prova.
+    L95: em Task de faixa curta vale tambem o `curta_veredito` do script, se o arquivo AINDA tem o hash_depois
+    e o veredito nao foi desfeito (`curta_desfeito`)."""
+    curta = None
     for ev in events:
         if ev.get("task_id") != task_id:
             continue
@@ -303,6 +325,13 @@ def _fonte_evidencia_veredito(task_id: str, events: list[dict]) -> Optional[str]
             return "ledger_review"
         if ev.get("event") == "gate_check":
             return "gate_check"
+        if faixa == "curta" and ev.get("event") == "curta_veredito" and ev.get("ator") == "script:curta" \
+                and ev.get("veredito") == "PASS":
+            curta = ev
+        if ev.get("event") == "curta_desfeito":
+            curta = None
+    if curta is not None and curta.get("hash_depois") and _sha_arquivo(curta.get("arquivo") or "") == curta["hash_depois"]:
+        return "curta_mecanica"
     return None
 
 
@@ -356,7 +385,7 @@ def fechar(task: dict, veredito: str, artifact: str, events: list[dict],
     if task.get("type") == "correcao" and not root_cause:
         raise TaskError("Task de correcao exige --root-cause (5 porques)", id=task.get("id"))
 
-    fonte_evidencia = _fonte_evidencia_veredito(task.get("id"), events)
+    fonte_evidencia = _fonte_evidencia_veredito(task.get("id"), events, task.get("faixa"))
     if fonte_evidencia is None:
         raise TaskError(
             "close exige evidencia de veredito (evento review_verdict do revisor ou saida do "

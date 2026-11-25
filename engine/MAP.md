@@ -61,7 +61,8 @@ Biblioteca de referencia do nucleo (abrir a fatia quando o nucleo.md remeter):
 - engine/governance/client-truth.md - as 4 leis que protegem a documentacao do cliente (knowledge-first, claims registry, publico-vs-interno, reuse-first).
 - engine/governance/public-surface.md - a LEI do que pode existir no git (produto publico, nunca material de dev do cliente).
 - engine/governance/response-guard.md - o freio na PORTA DE SAIDA da resposta (hook de Stop, `response-guard.ps1`): as 2 regras (DELEGA/GROUNDING), os 2 modos (aviso/bloqueio) e a valvula de excecao por ordem do Operator.
-- engine/governance/law-ledger.md - registro de toda LEI declarada no motor: onde vive, que teste cobre, COBERTA ou SEM TESTE.
+- engine/governance/principios.md - os 7 princípios do motor (fonte viva das regras, cada um com o porquê e subitens); o law-ledger abaixo é histórico e aponta para eles.
+- engine/governance/law-ledger.md - registro HISTÓRICO de toda LEI declarada no motor: onde vive, que teste cobre, COBERTA ou SEM TESTE, destino em principios.md.
 - scripts/session-start.ps1 - hook de SessionStart (startup/resume/compact): injeta nucleo.md + pendencias + o bastao mais recente de studio/baton/ quando existir (teto 1.800 bytes).
 - scripts/pre-tool-use.ps1 - UM spawn por Edit/Write/Task: chama delegation-gate + secret-write-guard em-processo.
 - scripts/harness-baseline.ps1 - mede e congela o custo do harness (studio/harness-baseline.txt); -Check e a catraca (L50).

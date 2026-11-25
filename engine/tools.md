@@ -102,7 +102,7 @@ maquina, agora e garantido sozinho, sem o operador precisar saber o que roda por
 Ate 04/08/2026 a guarda so perguntava "existe `GRAPH_REPORT.md` e `nodes` > 0?" - criterio que
 qualquer JSON escrito a mao em 5 minutos satisfaz. Medido na auditoria: **2 dos 5** grafos de cliente
 eram exatamente isso, e **nenhum** dos grafos do studio estava em dia (80 arquivos do proprio lab
-mais novos que o grafo do lab). `scripts/graph-check.ps1` passou a classificar cada Client em quatro
+mais novos que o grafo do lab). `python v2/bin/frescor.py --check` (que absorveu o antigo graph-check.ps1 na 2.2.2) classifica cada Client em quatro
 estados, e a rodar contra os Clients REAIS - nao mais so contra o cliente-demo:
 
 | Estado | O que e | Veredito |
@@ -117,7 +117,7 @@ no schema node-link (`directed`/`multigraph`/`nodes`/`links`), nos com `id` + `c
 procedencia (`source_file`/`file_type`), arestas com `source`/`target`. Podridao = o mtime do
 `graph.json` contra os arquivos-fonte da base (`-MaxNewerFiles`, default 10).
 
-Rota barata de conserto: `scripts/graph-check.ps1 -Refresh` tenta `graphify update` (re-extrai SEM
+Rota barata de conserto: `python -m graphify update <base>` (o fechamento da Task roda sozinho) tenta (re-extrai SEM
 custo de modelo) nos grafos podres. FAKE e FALTA nao tem rota barata - exigem a skill
 (`/graphify <base>`), e isso custa modelo: e decisao do operador, nunca do smoke.
 

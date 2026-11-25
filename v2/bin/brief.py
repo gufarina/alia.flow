@@ -174,8 +174,7 @@ def cmd_open(args: argparse.Namespace) -> dict:
                 resultado_final["licoes_abertas"] = ab
         except Exception:
             pass
-    # TASK-856: aviso de conhecimento velho no brief - so quando o veredito e VELHO (divida no
-    # prazo cala aqui tambem, igual ao aviso da sessao). Falha do
+    # TASK-856: aviso de conhecimento velho no brief - so quando o veredito e VELHO Falha do
     # frescor (Client sem pasta, estudio sem state.json) nunca derruba o brief.
     if brief.get("client"):
         try:

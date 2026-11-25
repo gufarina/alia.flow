@@ -4,8 +4,8 @@
 Antes ficavam dentro do run_proofs.py, que roda no pool paralelo do check.py: medida de relogio disputando CPU
 com 12 processos (e com a carga da maquina) reprovava por vizinhanca, nao por defeito do hook. Agora o pool
 roda o run_proofs.py com RUN_PROOFS_RELOGIO=adiado (sem estas 3 medidas) e o check.py chama ESTE script em
-SERIE, depois do pool. Metas inalteradas: mediana quente < 150 ms; Stop sem entrega < 300 ms; Stop com ledger
-de 50 mil linhas < 300 ms. Regra do repete (TASK-858) igual: so remede se estourou o teto, vale a MENOR.
+SERIE, depois do pool. Metas: mediana quente < 150 ms; Stop sem entrega < 300 ms; Stop com ledger
+de 50 mil linhas < 300 ms, TODAS vezes o fator do piso da maquina (proof/piso.py, TASK-1069). Regra do repete (TASK-858) igual: so remede se estourou o teto, vale a MENOR.
 
 Uso: python relogio.py  (sai 1 se alguma meta estourar)
 """
@@ -23,6 +23,8 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 V2 = os.path.dirname(HERE)
+sys.path.insert(0, HERE)
+import piso  # noqa: E402
 DISPATCH = os.environ.get("RELOGIO_DISPATCH") or os.path.join(V2, "hooks", "dispatch.py")  # mutante da prova pelo negativo
 SB = tempfile.mkdtemp(prefix="alia-v2-relogio-")
 atexit.register(shutil.rmtree, SB, ignore_errors=True)
@@ -50,18 +52,25 @@ def roda(evento: dict, ledger: str, extra: dict | None = None) -> tuple[dict, fl
 
 
 LED = os.path.join(SB, "activity.jsonl")
+N = int(os.environ.get("RELOGIO_N") or 20)  # a prova pelo negativo roda com N menor (o mutante dorme de proposito)
+PISO, FATOR, DEMAIS = piso.medir()
+ROT = piso.rotulo(PISO, FATOR)
+print(f"[MEDIDO] {ROT}")
+check("maquina nao carregada demais para medir (fator abaixo do teto)", not DEMAIS,
+      "" if not DEMAIS else f"maquina carregada demais para medir {ROT}")
+L_QUENTE, L_STOP, L_STOP50 = 150 * FATOR, 300 * FATOR, 300 * FATOR
 
 # 1) mediana quente (mesmo evento e mesma regra do run_proofs)
 ev = {"hook_event_name": "PreToolUse", "tool_name": "Write", "session_id": "s-perf",
       "tool_input": {"file_path": "/tmp/perf.txt", "content": "ok"}}
 roda(ev, LED)  # aquece o pycache (1 basta: o pool ja o deixou quente)
-med = statistics.median([roda(ev, LED)[1] for _ in range(20)])
+med = statistics.median([roda(ev, LED)[1] for _ in range(N)])
 for _ in range(2):
-    if med < 150:
+    if med < L_QUENTE:
         break
-    med = min(med, statistics.median([roda(ev, LED)[1] for _ in range(20)]))
+    med = min(med, statistics.median([roda(ev, LED)[1] for _ in range(N)]))
 print(f"[MEDIDO] mediana quente (isolada, em serie) = {med:.1f} ms")
-check("mediana quente abaixo de 150 ms (meta da secao 1)", med < 150, f"{med:.1f} ms")
+check("mediana quente abaixo de 150 ms x fator (meta da secao 1)", med < L_QUENTE, f"{med:.1f} ms, limite efetivo {L_QUENTE:.0f} ms {ROT}")
 
 # 2) Stop de sessao sem entrega
 st_sem = os.path.join(SB, "state_stop.json")
@@ -70,10 +79,10 @@ with open(st_sem, "w", encoding="utf-8") as fh:
 ev_stop = {"hook_event_name": "Stop", "session_id": "s-end-none", "transcript_path": "/x.jsonl"}
 dt = roda(ev_stop, LED, {"ALIA_STATE_PATH": st_sem})[1]
 for _ in range(2):
-    if dt < 300:
+    if dt < L_STOP:
         break
     dt = min(dt, roda(ev_stop, LED, {"ALIA_STATE_PATH": st_sem})[1])
-check("Stop responde abaixo de 300 ms", dt < 300, f"{dt:.1f} ms")
+check("Stop responde abaixo de 300 ms x fator", dt < L_STOP, f"{dt:.1f} ms, limite efetivo {L_STOP:.0f} ms {ROT}")
 
 # 3) Stop com ledger de 50 mil linhas
 sys.path.insert(0, os.path.join(V2, "lib"))
@@ -97,11 +106,11 @@ roda({"hook_event_name": "PostToolUse", "tool_name": "Agent", "session_id": "s-p
 ev50 = {"hook_event_name": "Stop", "session_id": "s-perf", "transcript_path": "/x.jsonl"}
 out50, dt50 = roda(ev50, led50, {"ALIA_STATE_PATH": st50})
 for _ in range(2):
-    if dt50 < 300:
+    if dt50 < L_STOP50:
         break
     dt50 = min(dt50, roda(ev50, led50, {"ALIA_STATE_PATH": st50})[1])
-check("Stop com ledger de 50 mil linhas (indice ja construido) responde abaixo de 300 ms", dt50 < 300,
-      f"{dt50:.1f} ms (indice construido em {build:.1f} ms)")
+check("Stop com ledger de 50 mil linhas (indice ja construido) responde abaixo de 300 ms x fator", dt50 < L_STOP50,
+      f"{dt50:.1f} ms, limite efetivo {L_STOP50:.0f} ms (indice construido em {build:.1f} ms) {ROT}")
 
 if FAILS:
     print(f"FALHOU: {FAILS}")

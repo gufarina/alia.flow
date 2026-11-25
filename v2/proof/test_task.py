@@ -243,7 +243,7 @@ check("custo somado so das linhas desta Task (12345+678=13023, nao 99999)", out.
 check("Task fechada muda status para done (veredito PASS)", (out.get("task") or {}).get("status") == "done", str(out.get("task")))
 check("Task fechada registra a fonte da evidencia de veredito", (out.get("task") or {}).get("evidencia_veredito") == "ledger_review", str(out.get("task")))
 
-print("\n=== recibo de conhecimento: entrega so fecha com o conhecimento do Client em dia ===")
+print("\n=== recibo de conhecimento (2.2.0): o fechamento refaz o indice e marca o mapa; recusa so se nao puder ===")
 import time as _time  # noqa: E402
 
 
@@ -255,56 +255,71 @@ def _toca(caminho: str, dias_atras: float = 0.0) -> None:
     os.utime(caminho, (t, t))
 
 
-def _estudio_recibo(divida: str = "") -> tuple[str, str, str]:
+def _indexador(raiz: str, ok: bool = True) -> None:
+    d = os.path.join(raiz, "scripts")
+    os.makedirs(d, exist_ok=True)
+    corpo = "param([string]$KnowledgePath)\n" + (
+        "Set-Content -LiteralPath (Join-Path $KnowledgePath 'edges.json') -Value '{}'\nexit 0\n" if ok else "exit 1\n")
+    with open(os.path.join(d, "kb-index.ps1"), "w", encoding="utf-8") as fh:
+        fh.write(corpo)
+
+
+def _estudio_recibo(indexador_ok: bool = True, mapa_dias: float = 0.0) -> tuple[str, str, str]:
     raiz = _sandbox_tempdir("alia-v2-test-recibo-")
     estado = os.path.join(raiz, "state.json")
     with open(estado, "w", encoding="utf-8") as fh:
         json.dump({"clients": [{"id": "acme", "status": "active"}],
                    "tasks": [{"id": "TASK-001", "client": "acme", "status": "open", "title": "entrega"}]}, fh)
     know = os.path.join(raiz, "clients", "acme", "squad", "knowledge")
-    _toca(os.path.join(know, "graphify-out", "graph.json"), dias_atras=30)
+    # mapa AUTENTICO (graph.json com nodes + GRAPH_REPORT.md ao lado); mapa_dias=30 = mapa velho
+    _toca(os.path.join(know, "graphify-out", "graph.json"), dias_atras=mapa_dias)
+    with open(os.path.join(know, "graphify-out", "graph.json"), "w", encoding="utf-8") as fh:
+        json.dump({"nodes": [{"id": "a"}], "links": []}, fh)
+    _t = _time.time() - mapa_dias * 86400
+    os.utime(os.path.join(know, "graphify-out", "graph.json"), (_t, _t))
+    _toca(os.path.join(know, "graphify-out", "GRAPH_REPORT.md"), dias_atras=mapa_dias)
     _toca(os.path.join(know, "nota.md"), dias_atras=1)
     _toca(os.path.join(know, "edges.json"), dias_atras=0)
-    if divida:
-        os.makedirs(os.path.join(raiz, "studio"), exist_ok=True)
-        with open(os.path.join(raiz, "studio", "conhecimento-dividas.txt"), "w", encoding="utf-8") as fh:
-            fh.write(divida + "\n")
+    _indexador(raiz, indexador_ok)
     led = os.path.join(raiz, "activity.jsonl")
     with open(led, "w", encoding="utf-8") as fh:
         fh.write(json.dumps({"event": "review_verdict", "task_id": "TASK-001", "revisor": "WARDEN", "veredito": "PASS"}) + "\n")
     return raiz, estado, led
 
 
-_r1, _s1, _l1 = _estudio_recibo()
-out, rc = run_task("--state", _s1, "close", "--id", "TASK-001", "--artifact", ARTIFACT_OK, "--veredito", "PASS", "--ledger", _l1)
-check("close PASS com mapa do Client velho e recusado (sem recibo de conhecimento)",
-      out.get("ok") is False and "recibo" in str(out.get("error", "")) and "acme" in str(out.get("falta")), str(out)[:300])
-
-_toca(os.path.join(_r1, "clients", "acme", "squad", "knowledge", "graphify-out", "graph.json"), dias_atras=0)
-out, rc = run_task("--state", _s1, "close", "--id", "TASK-001", "--artifact", ARTIFACT_OK, "--veredito", "PASS", "--ledger", _l1)
-check("close PASS com conhecimento em dia fecha e grava recibo_conhecimento na Task",
-      out.get("ok") is True and (out.get("task") or {}).get("recibo_conhecimento", {}).get("veredito") == "OK", str(out)[:300])
-
-_amanha = _time.strftime("%Y-%m-%d", _time.gmtime(_time.time() + 86400))  # UTC, igual ao frescor
-# regra direta (sem processo novo): o caminho do CLI ja foi provado pela recusa e pelo OK acima
 sys.path.insert(0, os.path.join(V2, "lib"))
 import frescor as _frescor_t  # noqa: E402
-_r3, _s3, _l3 = _estudio_recibo(divida="acme " + _amanha + " prazo curto")
-_rec3 = _frescor_t.recibo_de_fechamento(_r3, "acme")
-check("recibo com divida no prazo deixa fechar e registra que o aviso estava calado",
-      _rec3.get("ok") is True and str((_rec3.get("recibo") or {}).get("veredito", "")).startswith("CALADO_ATE"), str(_rec3))
 
-# --state fora do estudio + --studio-root apontando o estudio com mapa velho: recusa
-_r4, _s4, _l4 = _estudio_recibo()
+_r1, _s1, _l1 = _estudio_recibo(mapa_dias=30)
+out, rc = run_task("--state", _s1, "close", "--id", "TASK-001", "--artifact", ARTIFACT_OK, "--veredito", "PASS", "--ledger", _l1)
+_marca1 = os.path.join(_r1, "clients", "acme", "squad", "knowledge", "graphify-out", "refazer.json")
+check("close PASS com mapa velho RECUSA (trava unica), marca o mapa e diz o como (NEGATIVO)",
+      out.get("ok") is False and "recibo" in str(out.get("error", "")) and "mapa de documentos" in str(out.get("falta"))
+      and "/graphify clients/acme/squad/knowledge" in str(out.get("como_resolver")) and os.path.isfile(_marca1), str(out)[:300])
+
+_r1b, _s1b, _l1b = _estudio_recibo()
+out, rc = run_task("--state", _s1b, "close", "--id", "TASK-001", "--artifact", ARTIFACT_OK, "--veredito", "PASS", "--ledger", _l1b)
+check("close PASS com o Client em dia FECHA e grava recibo_conhecimento com indice refeito e mapa em dia",
+      out.get("ok") is True
+      and ((out.get("task") or {}).get("recibo_conhecimento") or {}).get("indice_refeito") is True
+      and ((out.get("task") or {}).get("recibo_conhecimento") or {}).get("mapa_marcado", {}).get("mapa") == "EM_DIA", str(out)[:300])
+
+_r2, _s2, _l2 = _estudio_recibo(indexador_ok=False)
+out, rc = run_task("--state", _s2, "close", "--id", "TASK-001", "--artifact", ARTIFACT_OK, "--veredito", "PASS", "--ledger", _l2)
+check("close PASS com indice que nao pode ser refeito e recusado (NEGATIVO)",
+      out.get("ok") is False and "recibo" in str(out.get("error", "")) and "indice" in str(out.get("falta")), str(out)[:300])
+
+# --state fora do estudio + --studio-root apontando o estudio cujo indice falha: recusa
+_r4, _s4, _l4 = _estudio_recibo(indexador_ok=False)
 _fora = _sandbox_tempdir("alia-v2-test-recibo-fora-")
 _s4_fora = os.path.join(_fora, "state.json")
 shutil.copyfile(_s4, _s4_fora)
 out, rc = run_task("--state", _s4_fora, "close", "--id", "TASK-001", "--artifact", ARTIFACT_OK, "--veredito", "PASS",
                    "--ledger", _l4, "--studio-root", _r4)
-check("close com --state fora do estudio e --studio-root no estudio de mapa velho e recusado",
+check("close com --state fora do estudio e --studio-root no estudio de indice que falha e recusado",
       out.get("ok") is False and "recibo" in str(out.get("error", "")), str(out)[:300])
 
-# Client sem pasta na raiz: fecha, mas o recibo grava SEM_PASTA (nunca mais fecha calado)
+# Client sem pasta na raiz: fecha, mas o recibo grava SEM_PASTA (auditavel)
 _vazio = _sandbox_tempdir("alia-v2-test-recibo-vazio-")
 os.makedirs(os.path.join(_vazio, "clients"))
 _r5, _s5, _l5 = _estudio_recibo()
@@ -313,14 +328,13 @@ out, rc = run_task("--state", _s5, "close", "--id", "TASK-001", "--artifact", AR
 check("close de Client sem pasta na raiz fecha e grava recibo SEM_PASTA (auditavel)",
       out.get("ok") is True and (out.get("task") or {}).get("recibo_conhecimento", {}).get("veredito") == "SEM_PASTA", str(out)[:300])
 
-# Client com segundo cerebro mas sem indice estrutural: recusa
+# Client com segundo cerebro mas sem indice estrutural: o fechamento REFAZ o indice
 _r6, _s6, _l6 = _estudio_recibo()
 _know6 = os.path.join(_r6, "clients", "acme", "squad", "knowledge")
-_toca(os.path.join(_know6, "graphify-out", "graph.json"), dias_atras=0)
 os.remove(os.path.join(_know6, "edges.json"))
 _rec6 = _frescor_t.recibo_de_fechamento(_r6, "acme")
-check("recibo de Client com squad/knowledge sem indice e recusado (indice ausente)",
-      _rec6.get("ok") is False and "indice" in str(_rec6.get("falta")), str(_rec6))
+check("recibo de Client com squad/knowledge sem indice refaz o indice (edges.json volta)",
+      _rec6.get("ok") is True and os.path.isfile(os.path.join(_know6, "edges.json")), str(_rec6))
 
 print("\n=== I2 prova negativa (TASK-804): Task done nao reabre por cima ===")
 out, rc = run_task("--state", COPY, "close", "--id", new_id, "--artifact", ARTIFACT_OK,

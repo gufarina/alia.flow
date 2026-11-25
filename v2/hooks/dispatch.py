@@ -774,12 +774,45 @@ def _is_pulso_write_target(path: str) -> bool:
     return basename == "pulso.json"
 
 
-def _is_kernel_path(path: str) -> bool:
+def _e_raiz_de_motor(pasta: str) -> bool:
+    """Raiz de motor: ao lado de `engine/` existem AGENTS.md e CONTRACTS.md (na raiz ou em v2/).
+    TASK-1020: `engine/` e uma pasta comum (app de cliente tem a sua); so e kernel quando o pai
+    e uma raiz de motor."""
+    if not pasta:
+        return False
+    return os.path.isfile(os.path.join(pasta, "AGENTS.md")) and (
+        os.path.isfile(os.path.join(pasta, "CONTRACTS.md"))
+        or os.path.isfile(os.path.join(pasta, "v2", "CONTRACTS.md")))
+
+
+def _engine_e_kernel(caminho_norm: str) -> bool:
+    """Algum segmento `engine` do caminho tem pai que e raiz de motor. Caminho que nao se resolve
+    (relativo sem cwd, `~`, `$VAR`) nega por padrao: sem pai conhecido nao ha como provar que e outro projeto."""
+    segs = caminho_norm.split("/")
+    for i, seg in enumerate(segs):
+        if seg.lower() != "engine":
+            continue
+        pai = "/".join(segs[:i])
+        absoluto = caminho_norm.startswith("/") or re.match(r"^[A-Za-z]:", caminho_norm)
+        if not absoluto or caminho_norm.startswith(("~", "$")) or not pai or pai.endswith(":"):
+            return True
+        if _e_raiz_de_motor(pai):
+            return True
+    return False
+
+
+def is_kernel_path(path: str, cwd: str | None = None) -> bool:
+    """Porta publica do guard (usada por `alia task curta`, L95); a regra mora em _is_kernel_path."""
+    return _is_kernel_path(path, cwd)
+
+
+def _is_kernel_path(path: str, cwd: str | None = None) -> bool:
+    path = _com_cwd(path, cwd)
     if _is_source_path(path):
         return False
     p = _norm(path.strip().strip("'\"")).lower()
-    pn = "/" + p.lstrip("/")  # 2.1.3 (P1-2): `engine/x.md` relativo tambem e kernel
-    if "/engine/" in pn or pn.endswith("/engine"):
+    pn = "/" + p.lstrip("/")
+    if _engine_e_kernel(_norm(path.strip().strip("'\""))):
         return True
     basename = p.rsplit("/", 1)[-1]
     if basename in KERNEL_FILES:
@@ -793,12 +826,42 @@ def _is_kernel_path(path: str) -> bool:
     return False
 
 
+# TASK-1020: interpretador com script INLINE (-c, -e, -Command, heredoc) grava onde o texto manda,
+# e _extract_write_targets nao enxerga dentro do script. Todo caminho citado no comando passa pelo
+# mesmo _is_kernel_path (cita = nega, leitura inclusa). Fora do kernel, libera. Escapa de proposito:
+# script em arquivo e caminho montado em runtime (L93 no law-ledger, SEM TESTE de proposito).
+_INTERP_INLINE_RE = re.compile(
+    r"(?i)(?:^|[;&|\n(]\s*)(?:(?:sudo|env|command|time|nohup|exec|call|start)\s+)*"
+    r"(?:python3?|py|node|pwsh|powershell)(?:\.exe)?[^;&|\n]*?\s-(?:c|e|command)\b")
+_INTERP_HEREDOC_RE = re.compile(r"(?i)(?:python3?|py|node|pwsh|powershell)(?:\.exe)?[^\n;&|]*<<")
+_CAND_QUOTED_RE = re.compile(r"""'([^'\n]+)'|"([^"\n]+)\"""")
+_CAND_BARE_RE = re.compile(r"""[^\s'"`;|&()<>,=]+""")
+
+
+def _inline_candidatos(command: str) -> list[str]:
+    cands = []
+    for m in _CAND_QUOTED_RE.finditer(command):
+        cands.append(m.group(1) or m.group(2))
+    cands += _CAND_BARE_RE.findall(command)
+    # string com aspas/parenteses e o corpo do script, nao um caminho (o caminho dentro dela sai como candidato proprio)
+    return [c for c in cands if ("/" in c or "\\" in c or c.lower().endswith(".md"))
+            and not re.search(r"""['"`()]""", c)]
+
+
+def _inline_script_targets_kernel(command: str, cwd: str | None = None) -> bool:
+    if not (_INTERP_INLINE_RE.search(command) or _INTERP_HEREDOC_RE.search(command)):
+        return False
+    return any(_is_kernel_path(c, cwd) for c in _inline_candidatos(command))
+
+
 def _bash_targets_kernel(command: str, cwd: str | None = None) -> bool:
     """Bash grava em engine/ ou num arquivo do kernel sem passar por Write/Edit (achado da
     revisao independente): confere so os ALVOS DE ESCRITA extraidos por
     _extract_write_targets - nunca menciona de leitura (cat, grep, python lendo o kernel)
-    em outro trecho do mesmo comando."""
-    return any(_is_kernel_path(_com_cwd(alvo, cwd)) for alvo in _extract_write_targets(command))
+    em outro trecho do mesmo comando. Excecao (TASK-1020): script inline de interpretador."""
+    if any(_is_kernel_path(alvo, cwd) for alvo in _extract_write_targets(command)):
+        return True
+    return _inline_script_targets_kernel(command, cwd)
 
 
 _HEREDOC_RE = re.compile(r"<<-?\s*['\"]?\w+")
@@ -1117,7 +1180,7 @@ def handle_pretooluse_guard(event: dict) -> dict:
         for edit_extra in (tool_input.get("edits") or []):
             if isinstance(edit_extra, dict):
                 content += "\n" + str(edit_extra.get("new_string") or "")
-        if _is_kernel_path(path):
+        if _is_kernel_path(path, cwd):
             return _deny("guard: escrita no kernel negada (AGENTS.md, CLAUDE.md, "
                          "CONTRACTS.md ou engine/)")
         if _is_pulso_write_target(path):

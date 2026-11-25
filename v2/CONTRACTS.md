@@ -27,6 +27,7 @@ A espinha tem UM nucleo, independente de host: `v2/lib/espinha.py` + `v2/lib/tas
 | Projeto obrigatorio | `client.projects[]` no dado; `alia task open` recusa id nao cadastrado | nao |
 | Veredito para fechar | `done` exige veredito no ledger e artifact que exista em disco; sem isso `alia task close` sai 1 | nao |
 | Gateway antes do Specialist | `alia task dispatch --specialist X` recusa sem `gateway_ack` na Task | so onde o host intercepta a chamada |
+| Faixa curta (L95) | `alia task curta` (so .md e .txt, ate 20 linhas novas e ate 20 trocadas, ancora unica, nao-kernel): abre, aplica, confere de forma mecanica e fecha; veredito do ator `script:curta`, nunca da sessao; sem `--veredito` | nao |
 | Veredito ao parar | `alia task pending --session` lista Task sem veredito | sim (hook de parada) |
 | Ler estado ao abrir | `alia open` devolve o estado; host sem hook segue o AGENTS.md e roda `alia open` | injecao so onde ha hook |
 | Delegar, nao escrever | specialist e enum do squad; `alia` so com `coordenacao: true` | sim |

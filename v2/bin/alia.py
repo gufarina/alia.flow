@@ -13,6 +13,8 @@ implementacao de open/close que esta CLI reaproveita (uma so regra, nao duas).
   alia task phase --id T --para FASE [--atalho] [--estrito]   avanca a fase do loop (recibo do ledger)
   alia task validate --id T --criterios JSON [--estrito]       VALIDATE: veredito por criterio, por ator != executor
   alia task close --id T --artifact A --veredito PASS|FAIL|CONCERN
+  alia task curta --client C --project P --arquivo A (--depois-de LINHA | --troca TRECHO) --texto-arquivo T --motivo M --licao L [--session ID]
+                                                               faixa curta (L95): mudanca pequena de TEXTO, veredito mecanico
   alia task retire --id T --motivo superada|abandonada [--nota TXT]
   alia task pending [--session ID] [--id T]
   alia gate record --task T --parecer ARQUIVO.md [--session ID]
@@ -92,6 +94,16 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--criterio-reprovado", dest="criterio_reprovado", default="")
     s.add_argument("--licao", default="")
     s.add_argument("--studio-root", dest="studio_root", default="")
+    s = t.add_parser("curta")
+    s.add_argument("--client", required=True)
+    s.add_argument("--project", required=True)
+    s.add_argument("--arquivo", required=True)
+    s.add_argument("--depois-de", dest="depois_de", default="")
+    s.add_argument("--troca", default="")
+    s.add_argument("--texto-arquivo", dest="texto_arquivo", required=True)
+    s.add_argument("--motivo", required=True)
+    s.add_argument("--licao", required=True)
+    s.add_argument("--session", default="")
     s = t.add_parser("retire")
     s.add_argument("--id", required=True)
     s.add_argument("--motivo", default="")
@@ -172,6 +184,9 @@ def _executar(a: argparse.Namespace) -> dict:
                          criterios=a.criterios, teto_tokens=a.teto_tokens)
     if a.acao == "validate":
         return _task_cli(task_cli.cmd_validate, state, id=a.id, criterios=a.criterios, estrito=a.estrito, ator=a.ator, ledger=led)
+    if a.acao == "curta":
+        import curta  # import tardio: so a faixa curta paga o custo
+        return curta.curta(a, state, led)
     if a.acao == "retire":
         return _task_cli(task_cli.cmd_retire, state, id=a.id, motivo=a.motivo, nota=a.nota)
     if a.acao == "pending":

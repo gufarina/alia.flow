@@ -226,6 +226,24 @@ def cmd_retire(args: argparse.Namespace) -> dict:
         return _ok(task=nova)
 
 
+def cmd_faixa(args: argparse.Namespace) -> dict:
+    """Marca a faixa da Task (campo `faixa`, L95) sob a trava e deixa o evento `faixa_marcada` no ledger."""
+    with espinha.com_trava(args.state):
+        state = _load_state(args.state)
+        tasks = state.get("tasks", [])
+        task = next((t for t in tasks if t.get("id") == args.id), None)
+        if task is None:
+            return _err("Task nao encontrada", regra="task_inexistente", id_recebido=args.id)
+        try:
+            nova = task_model.marcar_faixa(task, args.faixa)
+        except task_model.TaskError as exc:
+            return _err(exc.msg, **{"regra": "task_invalida", **exc.extra})
+        tasks[tasks.index(task)] = nova
+        _save_state(args.state, state)
+    ledger.append_event(args.ledger or paths.ledger_path(), {"event": "faixa_marcada", "task_id": args.id, "faixa": args.faixa})
+    return _ok(task=nova)
+
+
 def cmd_close(args: argparse.Namespace) -> dict:
     with espinha.com_trava(args.state):
         return _close(args)
@@ -266,10 +284,9 @@ def _close(args: argparse.Namespace) -> dict:
         if not rec["ok"]:
             return _err("close recusado: entrega sem recibo de conhecimento em dia", regra="recibo_conhecimento",
                         client=task["client"], falta=rec["falta"],
-                        como_resolver="refazer o indice (scripts/kb-index.ps1, custo zero), o mapa "
-                                      "(/graphify clients/<id>/squad/knowledge) ou a ficha (client.md citando "
-                                      "a versao do CHANGELOG); ou divida com prazo de ate 14 dias em "
-                                      "studio/conhecimento-dividas.txt")
+                        como_resolver="o fechamento refaz o indice (kb-index) e o mapa de codigo (graphify update) sozinho e so fecha "
+                                      "com o Client em dia (mapas autenticos e novos, indice, codePath). Faca o que falta e feche de novo: "
+                                      + "; ".join(rec.get("como") or ["corrigir a causa da falta"]))
         if rec["recibo"] is not None:
             task_fechada["recibo_conhecimento"] = dict(rec["recibo"], quando=_now())
         else:

@@ -41,7 +41,7 @@ protocol:
     action: "Escreve squad.yaml e registra o cliente/squad no estado."
     origin: alia_flow
   - step: g
-    action: "Fechamento obrigatorio: escreve a Especificacao de Entrega (contrato de consistencia) no knowledge, gera o indice mestre knowledge/MAP.md (kb-index.ps1) e GERA o grafo do graphify (graphify-out/). Sem os tres, o squad esta incompleto (graph-check.ps1 + kb-index reprovam)."
+    action: "Fechamento obrigatorio: escreve a Especificacao de Entrega (contrato de consistencia) no knowledge, gera o indice mestre knowledge/MAP.md (kb-index.ps1) e GERA o grafo do graphify (graphify-out/). Sem os tres, o squad esta incompleto (python v2/bin/frescor.py --check + kb-index reprovam)."
     origin: alia_flow
 
 # Contrato de saida por integrante: SEMPRE os tres arquivos (passo b).

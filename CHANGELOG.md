@@ -18,6 +18,84 @@ testado na instancia viva (a instancia aplicada) antes de fechar. Um update = um
 reversivel. Fluxo: alterar engine -> bump VERSION -> entrada no CHANGELOG -> smoke-test-studio
 ALL GREEN -> tag.
 
+## [2.2.4] - 2026-11-25
+
+Uma regra só para o id de Client (TASK-1108). Medido pelo courier: `scripts/check-public-surface.ps1` tinha regex própria de palavra inteira para todo id do registro, e não usava a regra de contexto da 2.2.3; o `-RequireIdentityRegistry` do empacotamento reprovava 14 arquivos pela palavra comum "integridade" e nada publicava. Causa: duas medidas da mesma regra, escritas duas vezes.
+
+- `v2/lib/identity_guard.py`: a regra do id fica em `_client_id_match` (palavra inteira para todo id; só contexto de Client para os de `_ID_PALAVRA_DO_PRODUTO`), usada por `find_identity_leak_with` e por um modo de linha de comando, `--scan-ids <spec.json>`, que varre uma lista de arquivos de uma vez.
+- `scripts/check-public-surface.ps1`: perde a regex de id e a de autorreferência ao nome do studio; monta a lista de arquivos e delega ao `identity_guard.py` (um processo python para todos). Sem python ou sem o módulo, reprova (nunca passa calado).
+- Nenhum id foi trocado e nenhum outro id foi afrouxado: todo id fora do conjunto continua reprovando como palavra inteira.
+- Prova: `v2/proof/check.py` roda o script real numa fixture com os ids `integridade` e `cliente-exemplo`. A palavra solta passa; `clients/<id>/`, `<id>-agente`, `Client <id>` e o outro id reprovam. Negativo: com o conjunto esvaziado no módulo, a palavra solta passa a reprovar, o que prova que o script delega. Visto falhando antes do conserto: o script antigo reprovava a palavra solta e deixava passar `<id>-agente`.
+- Tempo da prova (teto de 30 s mantido): `v2/proof/check.py` reprovava só em "tempo total ate 30 s x fator" (46,2 a 47,3 s com a máquina livre). Os 16 disparos do hook (E01, E03, E21) em fila passaram a um pool, com a cadeia E01 em série numa thread (o marcador de arquivo exige ordem) e um ledger por disparo; o mutante do relógio (dispatch que dorme 1 s) sobe junto das baterias em vez de rodar no fim; `identity_guard.py` reaproveita a regex do studio (cache). Nenhum caso removido, nenhum negativo enfraquecido. Medido depois, em 6 rodadas (3 do warden, 3 do courier): de 31,8 s a 33,8 s, com fator de x1,42 a x1,53, sempre abaixo do limite efetivo de 43 a 44 s.
+
+## [2.2.3] - 2026-11-25
+
+Correção de furo da trava de identidade (TASK-1106). Medido: `python v2/proof/check.py --repo <produto>` reprovava só na varredura de identidade real, porque o operador cadastrou um Client cujo id é também uma palavra de uso legítimo do produto (`docs/INTEGRIDADE.md`, agentes, governança). O guard acusava toda ocorrência da palavra. Nesta versão:
+
+- `v2/lib/identity_guard.py`: id de Client que é palavra do próprio produto só reprova em contexto que identifica o Client: `clients/<id>` (barra normal ou invertida), `<id>-<agente>` e o id como valor de campo do `state.json`. A palavra solta passa. Todo outro id continua reprovando como palavra inteira, como antes. Nenhum id foi trocado, nenhum nome de operador entrou no código.
+- `v2/lib/client-onde-esta.tmpl`: a linha do código real diz que o `codePath` é o código publicado, e uma linha própria diz que trabalho em andamento fora dele fica em `artifacts/` (o bloco segue com 10 linhas).
+- `v2/lib/identity_guard.py`: o contexto também pega a prosa (`o Client <id> pediu`, `client: <id>`, `"client_id": "<id>"`), e as regexes por conjunto de ids passam a vir do cache (`_id_regexes`), compiladas uma vez em vez de remontadas a cada linha da varredura.
+- Prova: `v2/proof/check.py` cobre a palavra solta (passa), `clients/<id>/`, `<id>-agente` e o campo do `state.json` (reprovam) e outro id (reprova como antes), cada negativo visto falhando antes do conserto.
+
+## [2.2.2] - 2026-11-24
+
+Um medidor só para o conhecimento do Client (TASK-1097). Medido: `v2/lib/frescor.py` olhava só o mapa de documentos e contava mapa ausente como em dia; `scripts/graph-check.ps1` olhava também o mapa de código mas não conhecia `clients/_arquivo`. Um mesmo Client aparecia OK num e com 94 arquivos de código mais novos que o mapa no outro. Nesta versão:
+
+- `v2/lib/frescor.py` é o único medidor. `avaliar_client` devolve também `mapa_codigo`, `motivos` (texto humano) e `como`. Client ativo: mapa de documentos ausente, índice ausente, mapa falso (`graph.json` ilegível, sem nodes ou sem `GRAPH_REPORT.md` ao lado), `codePath` quebrado, mapa de código ausente ou com mais de 10 arquivos de código mais novos deixam de estar em dia (veredito VELHO). Sem `codePath` declarado não há cobrança de código. Arquivado fica fora.
+- O fechamento da Task de Client (`recibo_de_fechamento`) atualiza o mapa de código velho com `python -m graphify update <codePath>` (falha com motivo, nunca derruba), reavalia e tem uma trava única: se o Client não ficou em dia, recusa listando os motivos e o como (`/graphify clients/<id>/squad/knowledge`, `/graphify <codePath>`, "corrigir codePath no client.md").
+- `scripts/graph-check.ps1` aposentado e removido do conjunto de release e do `identity_guard.py`; as referências vivas passam a `python v2/bin/frescor.py --check`.
+- Princípio 4, subitem 4.5: a linguagem (ativo, arquivado, em dia, entrega) declarada uma vez, com a trava em `v2/lib/frescor.py`.
+- Prova: `v2/proof/test_frescor_estados.py` cobre cada estado pelo negativo (docs ausente, falso, `codePath` quebrado, 11 arquivos novos contra 10, código ausente, arquivado fora, recibo que recusa e que aceita com o `graphify update` simulado). Fixtures de `check.py`, `test_grafo.py` e `test_task.py` passaram a usar mapa autêntico.
+
+## [2.2.1] - 2026-11-24
+
+Correção de furo da 2.2.0 achado na propagação ao estúdio (TASK-1096). A 2.2.0 criou o estado "arquivado" com o Client em `clients/_arquivo/<id>/`, mas o manifesto de layout não conhecia `clients/_arquivo`, e o `layout --check` do estúdio acusava "NOVO fora do manifesto: clients/_arquivo/<id>" para cada arquivado. Nesta versão:
+
+- `v2/lib/layout-manifesto.json` declara `clients_opacos: ["_arquivo"]`; `v2/lib/layout.py` trata `clients/_arquivo` como pasta opaca (portão e varredura), conteúdo interno não é varrido. Nenhuma outra regra foi relaxada.
+- Prova: `v2/proof/test_layout.py` ganhou positivo (`clients/_arquivo/x` passa no portão e no sweep) e negativo (sem a declaração no manifesto, reprova). `python v2/proof/check.py` verde.
+
+## [2.2.0] - 2026-11-24
+
+Mudança de governança (TASK-1096, aprovada pelo CEO em 24/11). Os 7 princípios viram a fonte viva (`engine/governance/principios.md`) e o ledger de leis vira histórico. Nesta versão:
+
+- **Estados do Client (B1).** Só `ativo` e `arquivado`. Compatibilidade no código (`v2/lib/frescor.py`): `active` = ativo; `retired` e `pontual` = arquivado. Client arquivado mora em `clients/_arquivo/<id>/` e fica fora de medidor (`clientes_ativos`) e de geração de agente (o gerador ignora pastas começadas em `_`).
+- **Fechamento refaz, não cobra (B2).** `task.py close` (done, Task de Client) roda o índice (`kb-index`), marca o mapa semântico para refazer só dos arquivos mudados (`squad/knowledge/graphify-out/refazer.json`), regrava o topo da ficha e confere `DESIGN.md` fora de `squad/knowledge/` (aviso no recibo). Recusa só se índice ou mapa não puderam ser refeitos. `ficha ATRASADA` não reprova mais. Lista de dívidas morreu: `studio/conhecimento-dividas.txt` não é lida, `_checar_divida` saiu de `frescor`. Lei nova L97; L87 revogada.
+- **Topo da ficha (B3).** Bloco fixo "onde está cada coisa" (até 10 linhas) no topo de cada `client.md`, gerado do template `v2/lib/client-onde-esta.tmpl`. Saíram `engine/governance/client-anatomy.md`, `v2/bin/anatomia.py`, `test_anatomia.py` e a leitura de `studio/anatomia-baseline.txt`.
+- **Testes citados e inexistentes (C).** `smoke-test.ps1`, `smoke-test-studio.ps1`, `response-guard.ps1`, `read-shunt-guard.ps1` e `budget-gate.ps1` não existem na oficina e não foram recriados (a trava, quando existe, vive no v2). Cada lei que os cita foi anotada na coluna de teste do ledger; lei cuja única máquina era um deles foi rebaixada a SEM TESTE; o `LAW-MAP.md` leva a mesma nota nas leis dos três guards.
+- Prova: `python v2/proof/check.py` verde; `test_frescor_estados.py` (novo, com negativo) substitui `test_frescor_divida.py`.
+
+## [2.1.16] - 2026-11-24
+
+A 2.1.16 saiu em 24/11 e trouxe a anatomia do Client (TASK-1095):
+
+- Doc `engine/governance/client-anatomy.md`: tabela única de caminho canônico (o que mora onde, quem lê, quem atualiza) e a ordem de leitura em 6 passos. Ligado no `engine/MAP.md`.
+- Decisão do DESIGN.md: caminho único em `squad/knowledge/DESIGN.md`. É conhecimento, lido antes de produzir, e entra no MAP/edges via `kb-index`. A pasta `brand/` é para ativos, não para o DESIGN.md.
+- Trava `v2/bin/anatomia.py`: reprova FALTA de `client.md`, `squad/squad.yaml`, `squad/knowledge/MAP.md` e `squad/knowledge/edges.json`; reprova FORA quando o DESIGN.md está na raiz, em `docs/` ou em `brand/`. Ligada em `v2/proof/check.py`.
+- Teste `test_anatomia.py` com prova pelo negativo (11 PASS).
+- 10 problemas reais em 6 Clients, calados por `studio/anatomia-baseline.txt` com prazo 2026-12-08.
+
+## [2.1.15] - 2026-11-24
+
+A 2.1.15 saiu em 24/11 e trouxe 1 correção de causa (TASK-1092/1093, conhecimento-vivo):
+
+- Dívida de mapa não cala mais ficha nem índice. Em `v2/lib/frescor.py`, `avaliar_client` deixava uma linha de `studio/conhecimento-dividas.txt` calar TUDO (mapa semântico, índice e ficha). Caso real medido: um Client ficou com a ficha (`client.md`) 3 versões atrás do CHANGELOG do produto por 11 dias, e dezenas de entregas fecharam com recibo "em dia", porque CALADO não reprova o recibo. Agora a dívida só cala o mapa semântico (o único que custa modelo); índice e ficha custam zero e nunca calam. O `como_resolver` do recibo em `v2/bin/task.py` diz o mesmo. Prova pelo negativo em `test_frescor_divida.py`: sem `and not barato_velho` a prova reprova (2 FAIL); com ele, passa.
+
+## [2.1.14] - 2026-11-23
+
+A 2.1.14 saiu em 23/11 e trouxe 3 mudanças:
+
+- Provas de tempo com fator de máquina (L96, TASK-1069). A prova falhava por carga alheia (outros programas abertos disputavam a CPU; a 2.1.13 falhava igual). Agora `check.py` e `relogio.py` medem o piso da máquina (mediana de partidas de `python -c pass`, `v2/proof/piso.py`) e os limites de 150 ms, 300 ms, 300 ms e 30 s valem vezes `max(1, piso / 45 ms)`, com teto x3 (acima disso a prova falha com "máquina carregada demais para medir"). Toda linha imprime piso, fator e limite efetivo. A referência de 45 ms é valor de partida, ainda não medido com a máquina ociosa. Prova pelo negativo: um dispatch com sleep de 1 s reprova mesmo com o fator.
+
+- Ponta mais barata (L94, mandato do CEO, TASK-1067). Antes de escolher a rota, o IDENTIFICA responde resultado, vida e menor ponto a mexer; resultado descartável mexe na superfície, nunca no sistema. Já estava gravada em `engine/orchestration.md` e no `law-ledger.md` (SEM TESTE, é julgamento).
+- Faixa curta (L95, TASK-1068): `alia task curta` para mudança pequena de texto, sem passar pela rota completa de agentes. O comando abre a Task em modo curta, aplica, confere de forma mecânica (texto novo entra 1 vez, resto do arquivo byte a byte igual), grava o veredito no ledger com ator `script:curta` e hashes, e fecha com a lição. Recusa, sem tocar no arquivo, tudo que não for .md ou .txt, kernel, âncora que não aparece 1 vez, texto novo ou trecho trocado com mais de 20 linhas e client ou project inválidos. Conferência que falha restaura o original. A sessão nunca aprova o próprio trabalho: não há `--veredito`, e o close só aceita esse evento de Task com `faixa: curta` e se o arquivo ainda tem o hash gravado; close que falha grava `curta_desfeito`. Prova em `test_curta.py`, com mutante na conferência e na regra do close. Código em `v2/lib/curta.py`.
+
+## [2.1.13] - 2026-11-15
+
+A 2.1.13 saiu em 15/11 e trouxe 2 mudanças:
+
+- A trava do kernel deixa de negar `engine/` de qualquer projeto (TASK-1020). `engine/` só é kernel quando a pasta ao lado é raiz de motor (existem `AGENTS.md` e `CONTRACTS.md`, na raiz ou em `v2/`); a pasta `engine/` de um app de cliente (por exemplo `houses.py` de um app de cliente) volta a ser escrita livre. Caminho relativo resolve pelo cwd antes de decidir, e o que não resolve (relativo sem cwd, `~`, `$VAR`) continua negado. A fonte do motor (`clients/alia-flow-lab/`) segue isenta, como antes. Prova em `test_ciclo.py` (T1020), com mutante em cada trava. L92 no law-ledger.
+- Furo de Bash fechado: `python`, `node`, `pwsh` com script inline (`-c`, `-e`, `-Command` ou heredoc) que cita caminho de kernel agora é negado pelo mesmo `_is_kernel_path`; citando caminho fora do kernel, passa. Continuam escapando, de propósito e registrados como SEM TESTE (L93): script em arquivo e caminho montado em runtime dentro do script.
+
 ## [2.1.12] - 2026-11-12
 
 A 2.1.12 saiu em 12/11 e trouxe 1 mudança:

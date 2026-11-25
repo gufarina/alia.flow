@@ -58,13 +58,15 @@ try:
     raiz = os.path.join(D, "est")
     kn = os.path.join(raiz, "clients", "x", "squad", "knowledge")
     grava(os.path.join(raiz, "clients", "x", "client.md"), "# x" + NL)
-    grava(os.path.join(kn, "graphify-out", "graph.json"), "{}")
+    grava(os.path.join(kn, "graphify-out", "graph.json"), json.dumps({"nodes": [{"id": "a"}], "links": []}))
+    grava(os.path.join(kn, "graphify-out", "GRAPH_REPORT.md"), "# God Nodes" + NL)
     antigo(os.path.join(kn, "graphify-out", "graph.json"), 40)
     for i in range(3):
         grava(os.path.join(kn, "doc%d.md" % i), "novo" + NL)
     r = frescor.avaliar_client(raiz, "x")
     check("frescor: mapa de 40 dias com 3 docs novos = VELHO", r["veredito"] == "VELHO")
     os.utime(os.path.join(kn, "graphify-out", "graph.json"), None)
+    grava(os.path.join(kn, "edges.json"), "{}")  # indice: o Client so esta em dia com mapa E indice
     r = frescor.avaliar_client(raiz, "x")
     check("frescor: mapa recem-gerado = OK", r["veredito"] == "OK")
 

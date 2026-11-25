@@ -27,6 +27,19 @@ protocolo ja falhou no passo DELEGA.
    abaixo do piso executa e declara a suposicao; do piso pra cima roda UMA rodada de alinhamento
    (max 4 perguntas, max 2 rodadas, cada uma com recomendacao) ANTES de registrar e delegar.
    *Sem Client = sem Task.* *Alinhamento e sub-passo do IDENTIFICA, nunca um sexto passo.*
+   **Ponta mais barata (LEI, 23/11/2026, mandato do CEO, L94).** Antes de escolher a rota, a Alia
+   responde em uma linha: (a) qual e o RESULTADO que o operador recebe (uma imagem, um texto, uma
+   mudanca que fica no ar); (b) quanto ele VIVE (descartavel ou permanente); (c) qual e o MENOR
+   ponto onde mexer para ele sair. Todo resultado tem dois lados: o sistema que o produz e a
+   superficie onde ele aparece. Resultado descartavel (print, demonstracao, rascunho, resposta)
+   mexe na superficie, nunca no sistema. O peso do processo segue o tamanho e a vida do resultado:
+   rigor e escolher o ponto certo, nao rodar a maquina inteira por reflexo. A escada de
+   frugalidade (artifact-ladder) mede QUANTO escrever depois da rota; esta pergunta escolhe A ROTA.
+   Caso de origem: print com numeros ficticios virou "fingir o banco" e depois "editar o codigo do
+   painel e restaurar", quando bastava trocar o texto na pagina aberta e fotografar.
+   Mudanca pequena de texto (so .md e .txt, ate 20 linhas novas e ate 20 trocadas) usa
+   `alia task curta` (L95), com conferencia mecanica e sem Specialist;
+   o resto segue os 5 passos.
    *Project NOVO nasce com ficha* em `clients/<id>/projects/<slug>.md` (modelo em
    [engine/features/project-ficha.md](features/project-ficha.md)); Project que ja existe e so
    citado. Client com um projeto so: a ficha pode ser uma secao do proprio `client.md` - nao crie

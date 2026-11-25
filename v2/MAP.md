@@ -60,8 +60,7 @@
   escreve, Write/Edit/Bash direto nele e negado pelo guard.
 - [lib/frescor.py](lib/frescor.py) + [bin/frescor.py](bin/frescor.py) - conferencia de FRESCOR do
   conhecimento por Client (TASK-856, Warden, L67): mapa semantico, indice estrutural, entregas e
-  ficha de produto atrasada, cada um com veredito OK/VELHO/AUSENTE (divida em
-  `studio/conhecimento-dividas.txt` pode calar por prazo). `hooks/dispatch.py` avisa no
+  ficha de produto atrasada, cada um com veredito OK/VELHO/AUSENTE. `hooks/dispatch.py` avisa no
   SessionStart (`startup`/`resume`) e `bin/brief.py` embute a linha no brief quando o Client nao
   esta OK. `recibo_de_fechamento` e a regra do recibo que `bin/task.py close` exige (L80).
 - [proof/check.py](proof/check.py) - a conferencia rapida UNICA (I9, Warden): roda as baterias de

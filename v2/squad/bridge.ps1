@@ -74,7 +74,7 @@ foreach ($t in ($Target | Select-Object -Unique)) {
 }
 
 # ---- fontes: Clients + macro ----
-$allClientIds = @(Get-ChildItem -Path $clientsDir -Directory | ForEach-Object { $_.Name })
+$allClientIds = @(Get-ChildItem -Path $clientsDir -Directory | Where-Object { $_.Name -notlike '_*' } | ForEach-Object { $_.Name })
 if ($Client -and ($allClientIds -notcontains $Client)) { Write-Warning "cliente '$Client' nao encontrado em $clientsDir" }
 $sources = New-Object System.Collections.ArrayList
 foreach ($cid in $allClientIds) {

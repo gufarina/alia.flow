@@ -106,6 +106,10 @@ def _fixture(com_git: bool) -> tuple[str, str]:
         json.dump({"_last": "TASK-9", "ciclo-s": "TASK-9"}, fh)
     with open(os.path.join(root, "clients", "demo", "artifacts", "e.md"), "w", encoding="utf-8") as fh:
         fh.write("entrega")
+    # raiz de motor (TASK-1020): AGENTS.md + v2/CONTRACTS.md ao lado de engine/
+    os.makedirs(os.path.join(root, "v2"), exist_ok=True)
+    for _m in ("AGENTS.md", os.path.join("v2", "CONTRACTS.md")):
+        open(os.path.join(root, _m), "w", encoding="utf-8").close()
     prod = os.path.join(root, "produto")
     os.makedirs(prod)
     if com_git:
@@ -244,7 +248,8 @@ try:
          'for clausula in re.split(r"[;&|]+", command):  # ')
     # P1-2: engine/ relativo e kernel
     _par("P1-2 engine/ relativo", _ev("Bash", {"command": "echo x > engine/y.md"}, True), True,
-         'if "/engine/" in pn or pn.endswith("/engine"):', 'if "/engine/" in p or p.endswith("/engine"):')
+         '        if not absoluto or caminho_norm.startswith(("~", "$")) or not pai or pai.endswith(":"):\n            return True',
+         '        if False:\n            return True')
     # P1-3: `..` normalizado
     _par("P1-3 .. no caminho", _ev("Write", {"file_path": RAIZ + "/clients/alia-flow-lab/../../engine/a.md", "content": "x"}, True),
          True, "return posixpath.normpath(_nome_longo(p))", "return _nome_longo(p)")
@@ -253,6 +258,35 @@ try:
     _par("cwd resolve relativo (dentro da fonte do motor)", _ev_cwd, False,
          r'return cwd.replace("\\", "/").rstrip("/") + "/" + n', "return p")
     _pm = _mod(DISPATCH)
+
+    # TASK-1020: `engine/` so e kernel quando o pai e raiz de motor (AGENTS.md + CONTRACTS.md ao lado)
+    _MARCA_V, _MARCA_N = "        if _e_raiz_de_motor(pai):\n            return True", "        if True:\n            return True"
+    os.makedirs(os.path.join(root, "outro", "engine"), exist_ok=True)
+    _par("T1020 engine/ de outro projeto (sem marca de motor) LIBERA",
+         _ev("Write", {"file_path": RAIZ + "/outro/engine/houses.py", "content": "x"}, True), False, _MARCA_V, _MARCA_N)
+    check("T1020 app-cliente/engine/houses.py LIBERA (direto)",
+          not _pm._is_kernel_path("C:/Projetos/app-cliente/engine/houses.py"))
+    _par("T1020 engine/ do studio (raiz de motor) NEGA",
+         _ev("Write", {"file_path": RAIZ + "/engine/orchestration.md", "content": "x"}, True), True,
+         "        if _e_raiz_de_motor(pai):\n            return True", "        if False:\n            return True")
+    _ev_rel = {**_ev("Write", {"file_path": "engine/x.md", "content": "x"}, True), "cwd": RAIZ}
+    check("T1020 engine/x relativo (cwd = raiz de motor) NEGA", _nega(_run(DISPATCH, root, _ev_rel)))
+    _ev_rel2 = {**_ev("Write", {"file_path": "engine/x.md", "content": "x"}, True), "cwd": RAIZ + "/outro"}
+    _par("T1020 engine/x relativo (cwd = outro projeto) LIBERA", _ev_rel2, False,
+         "    path = _com_cwd(path, cwd)\n", "    path = path\n")
+    # Bash com script inline (-c / heredoc) citando caminho
+    _par("T1020 python -c citando kernel NEGA",
+         _ev("Bash", {"command": "python -c \"open('" + RAIZ + "/engine/x.md','w').write('x')\""}, True), True,
+         "    return _inline_script_targets_kernel(command, cwd)", "    return False")
+    _par("T1020 heredoc python citando kernel NEGA",
+         _ev("Bash", {"command": "python - <<'EOF'\nopen('" + RAIZ + "/engine/x.md','w').write('x')\nEOF"}, True), True,
+         "    return _inline_script_targets_kernel(command, cwd)", "    return False")
+    _par("T1020 node -e citando kernel NEGA",
+         _ev("Bash", {"command": "node -e \"require('fs').writeFileSync('" + RAIZ + "/engine/x.md','x')\""}, True), True,
+         "    return _inline_script_targets_kernel(command, cwd)", "    return False")
+    _out_fora = _run(DISPATCH, root, _ev("Bash", {"command": "python -c \"open('" + RAIZ + "/outro/engine/a.py','w').write('x')\""}, True))
+    check("T1020 python -c fora do kernel LIBERA " + _motivo(_out_fora),
+          not _nega(_run(DISPATCH, root, _ev("Bash", {"command": "python -c \"open('" + RAIZ + "/outro/engine/a.py','w').write('x')\""}, True))))
 
     # P1-7: ninguem forja check-ok.json; o repo do push tem que ser o do marcador
     _par("P1-7 Write em .alia/check-ok.json", _ev("Write", {"file_path": RAIZ + "/.alia/check-ok.json", "content": "{}"}, True),

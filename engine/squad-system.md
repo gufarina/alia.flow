@@ -202,7 +202,7 @@ dominio, decisoes passadas e padroes - **em camadas** (A/B/C, ver acima). Duas l
 > LEI: o INDICE ESTRUTURAL (`squad/knowledge/edges.json`, gerado por `scripts/kb-index.ps1`, custo
 > zero de modelo) e a pre-condicao operacional DECLARADA de CADA Client, nao so do demo. O Squad
 > Creator o gera como passo de fechamento antes do handoff (ver `agents/squad-creator.yaml`).
-> `scripts/graph-check.ps1` passa a REPROVAR squad sem `edges.json` na 2.0.0 - ATE LA ele continua
+> `python v2/bin/frescor.py --check` passa a REPROVAR squad sem `edges.json` na 2.0.0 - ATE LA ele continua
 > reprovando pela falta de `graphify-out/` (MEDIDO 15/09/2026: virar agora derrubaria 6 Clients
 > reais que hoje passam - quebra de contrato nao viaja em versao menor). O grafo SEMANTICO do
 > graphify (`squad/knowledge/graphify-out/`: `graph.json` +
@@ -215,7 +215,7 @@ dominio, decisoes passadas e padroes - **em camadas** (A/B/C, ver acima). Duas l
   Excecao unica: camada B/C pode acionar Task do leitor em massa (Explore/Haiku, ate 3, sob cerca
   do motor); nenhuma outra delegacao e permitida a folha.
 - **Sem Especificacao de Entrega = sem consistencia**: todo Client tem a spec de entrega no knowledge.
-- **Sem indice estrutural = squad incompleto** (declarado): todo Client tem `edges.json` gerado; `graph-check.ps1` passa a reprovar a falta dele na 2.0.0 - ate la reprova pela falta de `graphify-out/` (L67). Grafo semantico e enriquecimento sob criterio (L67), nao mais universal.
+- **Sem indice estrutural = squad incompleto** (declarado): todo Client tem `edges.json` gerado; `python v2/bin/frescor.py --check` reprova a falta dele na 2.0.0 - ate la reprova pela falta de `graphify-out/` (L67). Grafo semantico e enriquecimento sob criterio (L67), nao mais universal.
 - Todo Client/produto precisa de **DDD documentado** (glossario + bounded contexts) - senao o
   [Quality Gate](governance/quality-gate.md) bloqueia.
 - Cada Specialist carrega o segundo cerebro **da sua camada** antes de agir: lider `full` sempre;

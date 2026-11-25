@@ -152,6 +152,8 @@ def violacao_de_caminho(caminho: str, studio: str) -> dict | None:
     partes = ap[len(st):].strip("/").split("/")
     pref = ""
     if partes[0].lower() == "clients" and len(partes) >= 2:
+        if partes[1].lower() in manifesto().get("clients_opacos", []):
+            return None  # clients/_arquivo: lugar do Client arquivado, conteudo interno nao e varrido
         raiz = f"{st}/clients/{partes[1]}"
         if not os.path.isdir(raiz) and not re.match(manifesto()["nome_ok"], partes[1]):
             return _v("R3", partes, 1, f"clients/{_slug(partes[1])}/ (id de Client em kebab-case ASCII)", "")
@@ -209,6 +211,8 @@ def sweep(raiz: str, perfil: str = "estudio") -> list[str]:
     if perfil == "estudio" and os.path.isdir(cdir):
         for c in sorted(os.scandir(cdir), key=lambda x: x.name):
             if not c.is_dir() or c.name.lower() == "alia-flow-lab":  # a oficina tem baseline propria
+                continue
+            if c.name.lower() in manifesto().get("clients_opacos", []):  # clients/_arquivo: pasta opaca
                 continue
             if not re.match(manifesto()["nome_ok"], c.name):
                 out.append(f"R3 clients/{c.name}")

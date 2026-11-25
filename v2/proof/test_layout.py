@@ -104,6 +104,22 @@ try:
           regra("clients/alia-flow-lab/_dev2/a.md") == "R2" and regra("clients/alia-flow-lab/docs/CLAIMS.md") == "" and regra("clients/alia-flow-lab/release/Qualquer Coisa.X") == "")
     check("id de Client novo fora de kebab-case bloqueia", regra("clients/NovoCliente/client.md") == "R3")
 
+    print("=== clients/_arquivo (Client arquivado, pasta opaca) ===")
+    touch(os.path.join(ST, "clients/_arquivo/x/client.md"))
+    touch(os.path.join(ST, "clients/_arquivo/x/lixo solto.txt"))
+    check("_arquivo: clients/_arquivo/x passa no portao (novo e existente)", regra("clients/_arquivo/novo-id/client.md") == "" and regra("clients/_arquivo/x/Qualquer Coisa.X") == "")
+    check("_arquivo: sweep nao lista clients/_arquivo nem o conteudo", not any("_arquivo" in l for l in layout.sweep(ST)))
+    orig_a = layout._M
+    mut_a = copy.deepcopy(layout.manifesto())
+    mut_a["clients_opacos"] = []
+    layout._M = mut_a
+    try:
+        check("MUTANTE: sem a declaracao no manifesto, clients/_arquivo/x reprova no sweep e no portao",
+              any("_arquivo" in l for l in layout.sweep(ST)) and regra("clients/_arquivo/novo-id/client.md") != "")
+    finally:
+        layout._M = orig_a
+    check("_arquivo: desfeito o mutante, volta a passar", not any("_arquivo" in l for l in layout.sweep(ST)))
+
     print("=== negativo: mutante (regra desligada) NAO bloqueia = o teste distingue ===")
     orig = layout._M
     mut = copy.deepcopy(layout.manifesto())

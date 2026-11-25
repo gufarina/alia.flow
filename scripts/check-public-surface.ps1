@@ -227,27 +227,10 @@ try {
     $opClient = Find-OperatorClientIds
     $opClientIds = @($opClient.Ids)
     if ($opClientIds.Count -gt 0) {
-        $idPattern = ($opClientIds | ForEach-Object { [regex]::Escape($_) }) -join '|'
-        # \b sozinho conta HIFEN como fronteira de palavra (falso positivo medido 10/08/2026: o
-        # nome REAL de um servidor MCP em .mcp.json/squad-bridge.ps1 tem o padrao
-        # "<ferramenta>-<id-de-Client>", e \b<id>\b casava dentro dele - so um pedaco de outro
-        # identificador, nao a identidade do Client). Fronteira de IDENTIDADE nao pode ser hifen
-        # nem underscore: exige lookaround negativo pros dois (\w cobre letra/digito/underscore; o
-        # hifen entra a parte). Isto ainda pega a mencao ISOLADA ao Client em prosa/caminho
-        # (ex.: "clients/<id>/", "-Client <id>", "o cliente <id>" - espaco/barra/pontuacao
-        # continuam fronteira valida) - so exclui o caso em que o id e PEDACO de um identificador
-        # maior colado por hifen/underscore.
-        $idRegex = New-Object System.Text.RegularExpressions.Regex ('(?i)(?<![\w-])(?:' + $idPattern + ')(?![\w-])')
-        # O nome do PROPRIO studio (campo "studio" do alia.config.json) pode compartilhar uma
-        # palavra com um Client real por coincidencia. A citacao do proprio nome do studio e
-        # legitima em qualquer lugar da superficie; so a mencao ISOLADA a um Client e vazamento.
-        # Tira a frase do nome do studio do texto ANTES de procurar Client, sem cravar nenhuma
-        # palavra de operador especifico aqui (o nome do studio vem 100% do config lido acima).
-        $selfRegex = $null
-        if (-not [string]::IsNullOrWhiteSpace($opClient.StudioName)) {
-            $selfPat = [regex]::Escape($opClient.StudioName) -replace '\\ ', '[\s-]+'
-            $selfRegex = New-Object System.Text.RegularExpressions.Regex ('(?i)' + $selfPat)
-        }
+        # TASK-1108: a REGRA do id (palavra inteira com fronteira sem hifen/underscore; id que e
+        # palavra do produto so reprova em contexto de Client) mora em UM lugar so,
+        # v2/lib/identity_guard.py. Este script nao tem regex de id: delega a varredura ao modulo
+        # (um python para todos os arquivos). A autorreferencia ao nome do studio sai do texto la dentro.
 
         $textExt = @(".ps1",".py",".md",".json",".yaml",".yml",".html",".js",".ts",".bat",".txt",".svg")
         $scanFiles = $arquivos | Where-Object {
@@ -257,14 +240,25 @@ try {
         }
 
         $idLeaks = @()
-        foreach ($rel in $scanFiles) {
-            $full = Join-Path $repoRaiz ($rel -replace '/', [IO.Path]::DirectorySeparatorChar)
-            if (-not (Test-Path -LiteralPath $full)) { continue }
- $conteudo = Read-Surf $full $rel
-            if ([string]::IsNullOrEmpty($conteudo)) { continue }
-            if ($selfRegex) { $conteudo = $selfRegex.Replace($conteudo, ' ') }
-            $m = $idRegex.Match($conteudo)
-            if ($m.Success) { $idLeaks += [pscustomobject]@{ arq = $rel; nome = $m.Value } }
+        $guardPy = Join-Path $PSScriptRoot "..\v2\lib\identity_guard.py"
+        $pyExe = (Get-Command python -ErrorAction SilentlyContinue | Select-Object -First 1)
+        if (-not $pyExe) { $pyExe = (Get-Command py -ErrorAction SilentlyContinue | Select-Object -First 1) }
+        if (-not $pyExe -or -not (Test-Path -LiteralPath $guardPy)) {
+            Bad "check de identidade NAO PODE rodar: precisa de python e v2/lib/identity_guard.py (a regra de id mora la; sem ela seria fail-open)"
+        } else {
+            $specPath = Join-Path ([IO.Path]::GetTempPath()) ("alia-idscan-" + [guid]::NewGuid().ToString("N") + ".json")
+            try {
+                $spec = [pscustomobject]@{ root = $repoRaiz; files = @($scanFiles); ids = $opClientIds; strip = "$($opClient.StudioName)" }
+                [IO.File]::WriteAllText($specPath, ($spec | ConvertTo-Json -Depth 4 -Compress), (New-Object System.Text.UTF8Encoding($false)))
+                $saida = & $pyExe.Source -I $guardPy --scan-ids $specPath
+                if ($LASTEXITCODE -ne 0) { Bad "identity_guard.py --scan-ids falhou (exit $LASTEXITCODE)" }
+                foreach ($ln in @($saida)) {
+                    if (-not $ln) { continue }
+                    $partes = $ln -split "`t", 2
+                    if ($partes[0] -eq '!ilegivel') { $script:ilegiveis += $partes[1] }
+                    else { $idLeaks += [pscustomobject]@{ arq = $partes[0]; nome = $partes[1] } }
+                }
+            } finally { Remove-Item -LiteralPath $specPath -Force -ErrorAction SilentlyContinue }
         }
 
         if ($idLeaks.Count -eq 0) {

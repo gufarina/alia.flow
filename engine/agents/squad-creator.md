@@ -60,7 +60,7 @@ diferenca do Alia Flow: preset-driven + segundo cerebro em camadas.
    generico, texto de placeholder, dominio do preset nao trocado pelo do cliente real) sobreviveu
    em nenhum `agents/{name}.md` - exemplo residual e Specialist generico, nao um Specialist novo
    (atrito real do operador, ver `memory/_proposals/patterns-2026-08-24.md`). Sem os quatro, o
-   Squad esta incompleto - `scripts/graph-check.ps1` e o `kb-index` reprovam o formal; a checagem
+   Squad esta incompleto - `python v2/bin/frescor.py --check` e o `kb-index` reprovam o formal; a checagem
    de exemplo residual e manual, do proprio Squad Creator, antes de devolver a bola pra Alia.
 
 ## Nao faz

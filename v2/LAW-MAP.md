@@ -21,7 +21,7 @@ Laudo do Canon (papel só-leitura), salvo pela coordenação, TASK-801, 23/09/20
 | L11 | 6 critérios do Gate | gate | núcleo do módulo |
 | L12 | 5 passos | flow | módulo inteiro |
 | L13 | Linhagem de Task | memória | lineage-graph |
-| L14 | Grounding com rótulo | gate | critério (response-guard morre) |
+| L14 | Grounding com rótulo | gate | critério (response-guard morre) (2.2.0: response-guard.ps1 nao existe; veredito no ledger: SEM TESTE () |
 | L15 | Fonte de verdade duplicada | MORRE | já podada em 09/08 |
 | L16 | Escalação em escada | MORRE | já virou orientação |
 | L17 | Tasks paradas visíveis | proof | checagem cruzada |
@@ -33,27 +33,27 @@ Laudo do Canon (papel só-leitura), salvo pela coordenação, TASK-801, 23/09/20
 | L23 | Raiz limpa (arquivo) | proof | prova |
 | L24 | studio.example | MORRE | nunca se aplicou aqui |
 | L25 | Marca fora do produto | release | check-public-surface |
-| L26 | Mapa forjado não vale | memória | graph-check (mapa forjado/STALE do grafo, ver `scripts/graph-check.ps1`) |
+| L26 | Mapa forjado não vale | memória | frescor (mapa forjado/velho, os dois mapas: `python v2/bin/frescor.py --check`) |
 | L27 | Adoção do grafo medida | MORRE | graph-usage-sensor morre |
 | L28 | Fato de memória nunca se apaga | memória | validade |
 | L29 | Fronteira fato vs decisão | flow | função de risco |
 | L30 | Formato de plano HTML | MORRE | check documental vai para auditoria |
 | L31 | Resposta por decisão | MORRE | check documental vai para auditoria |
 | L32 | Raiz limpa (pasta) | proof | prova |
-| L33 | Especialista existe, usá-lo | guard | negação 4 |
+| L33 | Especialista existe, usá-lo | guard | negação 4 (2.2.0: response-guard.ps1 nao existe; veredito no ledger: SEM TESTE () |
 | L34 | Revisão de release | release | package-release |
 | L35 | Frugalidade dos loops | flow | FRACA, cost_class no budget |
 | L36 | Escada da simplicidade | squad | FRACA (ver fim) |
 | L37 | Reuse examples-driven | context | doutrina |
 | L38 | Invariantes do Squad | squad | contrato parcial (gateway, I5) |
-| L39 | Relatório de coordenação | flow | doutrina |
-| L40 | Turno, Sessão, Task | ledger | vocabulário |
-| L41 | Teto de delegação visual | ledger | budget + PostToolUse (I1) |
+| L39 | Relatório de coordenação | flow | doutrina (2.2.0: response-guard.ps1 nao existe; veredito no ledger: SEM TESTE () |
+| L40 | Turno, Sessão, Task | ledger | vocabulário (2.2.0: response-guard.ps1 nao existe; veredito no ledger: COBERTA (fo) |
+| L41 | Teto de delegação visual | ledger | budget + PostToolUse (I1) (2.2.0: response-guard.ps1 nao existe; veredito no ledger: SEM TESTE () |
 | L42 | Caçada de credencial | release | prova no pacote |
 | L43 | Docs fecham a entrega | release | docs-check |
 | L44 | Economia de token | context | doutrina |
-| L45 | Guarda no ato | guard | negação 4 |
-| L46 | Ritual de presença | kernel | FRACA (ver fim) |
+| L45 | Guarda no ato | guard | negação 4 (2.2.0: response-guard.ps1 nao existe; veredito no ledger: SEM TESTE () |
+| L46 | Ritual de presença | kernel | FRACA (ver fim) (2.2.0: response-guard.ps1 nao existe; veredito no ledger: SEM TESTE () |
 | L47 | Segredos com auditoria | guard | negação 2 |
 | L48 | Contrato do especialista, 4 campos | squad | gerador recusa sem os campos |
 | L49 | Custo na Task | ledger | absorvida por L54 e L65 |
@@ -86,7 +86,8 @@ Laudo do Canon (papel só-leitura), salvo pela coordenação, TASK-801, 23/09/20
 | L77 | Correção exige causa-raiz | ledger | contrato |
 | L78 | Número público reprodutível | release | contrato |
 | L79 | Veredito de gate por volta | gate | contrato |
-| L80 | Entrega fecha com recibo de conhecimento | memória | bin/task.py close + lib/frescor.py (prova: proof/test_task.py, bloco do recibo) |
+| L80 | REVOGADA na 2.1.8 (muralha de delegação); a 4a negação (escrita em clients/<id>/ sem especialista) voltou na 2.1.9 e continua | guard | sem muro (v2/proof/check.py, checks "sem muro:") |
+| L97 | Fechar Task de Client refaz indice e marca o mapa, recusa so se nao puder (recibo de conhecimento) | proof | test_frescor_estados.py + test_task.py (v2/bin/task.py close, v2/lib/frescor.py) |
 
 ## Leis com mecanismo fraco na 2.0 (risco real, Canon)
 

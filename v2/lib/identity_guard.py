@@ -45,11 +45,22 @@ modulo "guard".
 """
 from __future__ import annotations
 
+import functools
 import json
 import os
 import re
 
 _ENGINE_EXCLUDE_RE = re.compile(r"^alia-flow(-lab)?$", re.IGNORECASE)
+
+# TASK-1106: palavra que o PROPRIO produto usa em prosa (docs/INTEGRIDADE.md, governanca, agentes).
+# Se o operador cadastra um Client com esse id, a palavra solta NAO e vazamento (acusar toda
+# ocorrencia reprovava o produto inteiro); so o CONTEXTO que identifica o Client e. Qualquer outro
+# id continua com a regra de palavra inteira, como antes.
+_ID_PALAVRA_DO_PRODUTO = {"integridade"}
+
+
+def _is_palavra_do_produto(cid: str) -> bool:
+    return cid.lower() in _ID_PALAVRA_DO_PRODUTO
 
 
 def find_operator_client_ids(start: str | None = None) -> tuple[list[str], list[str]]:
@@ -117,6 +128,22 @@ def _boundary_regex(alternatives: list[str]) -> re.Pattern | None:
     return re.compile(r"(?i)(?<![\w-])(?:" + alt + r")(?![\w-])")
 
 
+def _context_regex(ids: list[str]) -> re.Pattern | None:
+    """Contexto que identifica o Client quando o id e palavra do produto: `clients/<id>`
+    (barra normal ou invertida), `<id>-<agente>` (agente gerado `{client}-{id}`), a prosa
+    `client[s] [:=] [aspas] <id>` ("o Client <id>", `client: <id>`) e o id como valor de campo JSON
+    (`"id"`, `"client"`, `"client_id"`, `"name"`). Limite conhecido: "o cliente <id>" nao casa."""
+    ids = [i for i in ids if i]
+    if not ids:
+        return None
+    alt = "|".join(re.escape(i) for i in ids)
+    return re.compile(
+        r"(?i)(?:clients[\\/]+(?:" + alt + r")(?![\w-])"
+        r"|(?<![\w-])(?:" + alt + r")-[a-z][\w-]*"
+        r"|(?<![\w-])clients?\s*[:=]?\s*[\"']?(?:" + alt + r")(?![\w-])"
+        r"|\"(?:id|client|client_id|name)\"\s*:\s*\"(?:" + alt + r")\")")
+
+
 def _studio_names_regex(studio_names: list[str]) -> re.Pattern | None:
     """Um nome de estudio pode aparecer com espaco, hifen OU underscore entre as palavras
     ("Estudio Exemplo", "estudio-exemplo", "estudio_exemplo") - todas as tres formas contam como
@@ -174,6 +201,63 @@ def operator_identity_needles(start: str | None = None) -> tuple[list[str], list
     return ids, studio_names, formas
 
 
+@functools.lru_cache(maxsize=8)
+def _id_regexes(ids: tuple) -> tuple:
+    """(regex de palavra inteira, regex de contexto) compiladas UMA vez por conjunto de ids: a
+    varredura chama por linha, e recompilar a cada linha estourava o tempo da prova."""
+    return (_boundary_regex([i for i in ids if not _is_palavra_do_produto(i)]),
+            _context_regex([i for i in ids if _is_palavra_do_produto(i)]))
+
+
+@functools.lru_cache(maxsize=8)
+def _studio_regex_cached(studio_names: tuple) -> re.Pattern | None:
+    """Mesma razao do _id_regexes (TASK-1108): find_identity_leak_with roda por linha, e montar a
+    regex do estudio a cada linha custava 9 s da prova (medido com cProfile, 39.872 chamadas)."""
+    return _studio_names_regex(list(studio_names))
+
+
+def _client_id_match(text: str, ids: list[str]) -> tuple[str, bool] | None:
+    """Regra UNICA do id de Client (TASK-1108): (trecho, em_contexto) ou None. Palavra inteira
+    para todo id; so contexto de Client para os de `_ID_PALAVRA_DO_PRODUTO`. Quem varre (a prova e
+    o check-public-surface.ps1, via `--scan-ids`) chama isto - nenhuma segunda regex de id existe."""
+    id_re, ctx_re = _id_regexes(tuple(ids))
+    m = id_re.search(text) if id_re else None
+    if m:
+        return m.group(0), False
+    m = ctx_re.search(text) if ctx_re else None
+    if m:
+        return m.group(0), True
+    return None
+
+
+def _scan_ids_cli(spec_path: str) -> int:
+    """`python identity_guard.py --scan-ids <spec.json>`: spec = {root, files[], ids[], strip}.
+    Imprime `rel<TAB>trecho` por arquivo com vazamento e `!ilegivel<TAB>rel` por arquivo que nao
+    abre. `strip` e o nome do proprio estudio (autorreferencia legitima, tirada do texto antes)."""
+    import sys
+    with open(spec_path, "r", encoding="utf-8") as fh:
+        spec = json.load(fh)
+    strip_re = None
+    tokens = [t for t in re.split(r"\s+", str(spec.get("strip") or "").strip()) if t]
+    if tokens:
+        strip_re = re.compile("(?i)" + r"[\s-]+".join(re.escape(t) for t in tokens))
+    out = []
+    for rel in spec.get("files") or []:
+        try:
+            with open(os.path.join(spec["root"], rel), "r", encoding="utf-8", errors="replace") as fh:
+                texto = fh.read()
+        except OSError:
+            out.append(f"!ilegivel\t{rel}")
+            continue
+        if strip_re:
+            texto = strip_re.sub(" ", texto)
+        achado = _client_id_match(texto, list(spec.get("ids") or []))
+        if achado:
+            out.append(f"{rel}\t{achado[0]}")
+    sys.stdout.buffer.write(("\n".join(out) + ("\n" if out else "")).encode("utf-8"))
+    return 0
+
+
 def find_identity_leak_with(text: str, ids: list[str], studio_names: list[str],
                              home_forms: list[str] | None = None) -> str | None:
     """Mesma regra de find_identity_leak, mas recebe ids/studio_names/home_forms JA resolvidos -
@@ -182,11 +266,13 @@ def find_identity_leak_with(text: str, ids: list[str], studio_names: list[str],
     if not text:
         return None
     if ids:
-        id_re = _boundary_regex(ids)
-        m = id_re.search(text) if id_re else None
-        if m:
-            return f"id de Client real do operador ({m.group(0)})"
-    studio_re = _studio_names_regex(studio_names)
+        achado = _client_id_match(text, ids)
+        if achado:
+            casou, em_contexto = achado
+            if em_contexto:
+                return f"id de Client real do operador em contexto de Client ({casou})"
+            return f"id de Client real do operador ({casou})"
+    studio_re = _studio_regex_cached(tuple(studio_names))
     m2 = studio_re.search(text) if studio_re else None
     if m2:
         return f"nome do estudio do operador ({m2.group(0)})"
@@ -231,7 +317,7 @@ _SCRIPTS_ALLOW = {
     "check-public-surface.ps1", "client-state.ps1", "cost-per-artifact.ps1", "cost-sensor.ps1",
     "ddd-drift.ps1", "debt-scan.ps1", "delegation-gate.ps1", "delegation-guard.ps1",
     "desperdicio.ps1", "detect-harness.ps1", "docs-check.ps1", "doctor.ps1",
-    "evolution-scan.ps1", "git-sync.ps1", "gate-check.ps1", "graph-check.ps1",
+    "evolution-scan.ps1", "git-sync.ps1", "gate-check.ps1",
     "graph-usage-sensor.ps1", "graph-usage.ps1", "guard-core.ps1", "health-check.ps1",
     "import-project.ps1", "install.ps1", "kb-index.ps1", "law-ledger-check.ps1",
     "lineage-graph.ps1", "make-manifest.ps1", "memory-curator.ps1", "mission-control.ps1",
@@ -348,3 +434,10 @@ def classify_target(path: str) -> str | None:
         if parts[0] == "v2" and not any(p.startswith("_sandbox") or p == "__pycache__" for p in parts[1:]):
             return "instance"
     return None
+
+
+if __name__ == "__main__":
+    import sys
+    if len(sys.argv) == 3 and sys.argv[1] == "--scan-ids":
+        sys.exit(_scan_ids_cli(sys.argv[2]))
+    sys.exit("uso: identity_guard.py --scan-ids <spec.json>")
