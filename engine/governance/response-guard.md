@@ -172,3 +172,26 @@ do response-guard.ps1, que isola o TURNO - ver L45 no law-ledger.md para a limit
 
 Regra pra lei nova: ao registrar uma LEI no law-ledger.md, declare tambem o PONTO (PROMPT/
 ATO/FIM/SMOKE/NENHUM) na mesma linha - lei sem ponto e lei sem prova de quando ela age.
+
+## REGRA 5 - PRONTIDAO (L99, TASK-1144 E4, 28/11/2026)
+
+Resposta ao operador que afirma prontidao ("pode lançar", "pronto para o ar", "já dá para soltar",
+"liberado para o público") SEM citar a medição datada é barrada no Stop, em `mode: bloqueio` desde o
+nascimento (lição medida: nenhum mecanismo nascido em aviso virou bloqueio). Passa quando a resposta
+traz a linha do `python v2/bin/prontidao.py` COM data (`[PRODUTO COM BLOQUEIO] ...` ou
+`OK <id>: N/4 | medido AAAA-MM-DD`) ou diz "não medido". Também vale o caso "como estamos?": a pergunta
+curta de prontidão respondida com estado do produto (no ar, pronto para, lançamento, nível, N/4) sem a linha.
+
+- Mecanismo: o MESMO gancho de Stop que já barra resposta em inglês (`handle_stop` em
+  `v2/hooks/dispatch.py`); a lógica mora em `v2/lib/prontidao_guard.py` e a regra (modo e padrões) em
+  `response-guard.yaml` (`prontidao_mode`, `prontidao_gatilhos`). Nenhum gancho novo. Barra uma vez
+  (`stop_hook_active` deixa a segunda volta passar). Falha ABERTO se o yaml sumir.
+- Não dispara em: negação ("não pode lançar"), frase entre aspas (o "pode publicar" do CEO citado),
+  "pode publicar" como permissão com sujeito ("o agente pode publicar"): o padrão exige início de frase.
+- CALIBRAGEM (28/11/2026, 3.826 respostas finais de turno das sessões principais do studio, subagentes
+  fora porque não passam pelo Stop): a regra pegaria 8 (0,2%). Falsos positivos claros: 0; limítrofes: 2
+  ("deixei tudo pronto para publicar" falando de peça preparada; "dá pra lançar, mas..." qualificado).
+  Uma primeira versão mais frouxa pegava 66 e foi apertada até aqui. Os 6 acertos reais são vereditos
+  de prontidão sem medição ("pode lançar. o veredito está na sua mão"), exatamente o que a L99 quer barrar.
+- FURO CONHECIDO: paráfrase fora da lista fechada de padrões ("pode mandar ver, o produto está
+  redondo") passa. A lista cresce quando o log mostrar uma nova forma. Prova: `v2/proof/test_guard_prontidao.py`.

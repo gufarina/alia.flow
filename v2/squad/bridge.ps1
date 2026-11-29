@@ -280,6 +280,12 @@ $processedClients = New-Object System.Collections.ArrayList
 
 foreach ($src in $sources) {
     $info = if (Test-Path (Join-Path $src.SquadDir 'squad.yaml')) { Read-SquadYamlInfo -Path (Join-Path $src.SquadDir 'squad.yaml') } else { [pscustomobject]@{ Camadas = @{}; GatewayId = $null } }
+    # dono da prontidao (principios.md 7.7): Client com docs\maturidade.json exige `dono_prontidao: <id>` no squad.yaml
+    if (-not $src.IsMacro -and (Test-Path (Join-Path $src.ClientDir 'docs\maturidade.json'))) {
+        $dono = $info.DonoProntidao
+        if (-not $dono) { Write-Warning "[$($src.Id)] falta 'dono_prontidao' no squad.yaml (Client com docs/maturidade.json exige o Specialist dono da prontidao). Sugestao: dono_prontidao: <id em squad/agents/>"; $errors++; continue }
+        if (-not (Test-Path (Join-Path $src.SquadDir "agents\$dono.yaml"))) { Write-Warning "[$($src.Id)] 'dono_prontidao: $dono' nao existe em squad/agents/ (falta $dono.yaml)"; $errors++; continue }
+    }
     foreach ($yf in (Get-ChildItem -Path (Join-Path $src.SquadDir 'agents') -Filter '*.yaml' -File)) {
         $aid = [System.IO.Path]::GetFileNameWithoutExtension($yf.Name)
         if ($Only -and $Only -ne $src.Id -and $Only -ne $aid -and $Only -ne "$($src.Id)-$aid" -and -not ($src.IsMacro -and $allClientIds -contains $Only)) { continue }

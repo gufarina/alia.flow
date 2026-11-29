@@ -18,6 +18,22 @@ testado na instancia viva (a instancia aplicada) antes de fechar. Um update = um
 reversivel. Fluxo: alterar engine -> bump VERSION -> entrada no CHANGELOG -> smoke-test-studio
 ALL GREEN -> tag.
 
+## [2.3.0] - 2026-11-29
+
+Prontidão do produto medida pelo motor (TASK-1144, TASK-1148). Medido: o nível de maturidade de um Client de software era digitado à mão num `.md`, e nada barrava um deploy de Production nem uma resposta "pode lançar" sem medição. Nesta versão o motor mede o produto, não só a Task. Tudo aditivo (MINOR): nenhum termo do glossário foi redefinido ou removido.
+
+- Lei: Princípio 7, subitem 7.7 (prontidão se mede no produto: nível 0 a 4 por parte, calculado de provas em ambiente real, protótipo é nível 0, LANÇADA exige nível 4 nas partes que bloqueiam mais aceite escrito do CEO). L98 a L101 no `law-ledger.md`; 5 termos novos no glossário; remissão na constituição (Princípio III).
+- Medidor: `v2/bin/prontidao.py` (casca) sobre `v2/lib/maturidade.py`. Lê `docs/maturidade.json` do Client, executa provas por tipo aceito, calcula o nível, grava a medida e a base da catraca. Saída `[PRODUTO COM BLOQUEIO]` com exit 0 (em dia), 1 (bloqueio), 2 (registro ausente), 3 (prova inexecutável, nunca passa calado). Blocos padrão (banco, isolamento, credencial) atrás de um adaptador de banco; `apoio` como campo opcional.
+- Portão de deploy de Production: hook PreToolUse (`v2/lib/portao_deploy.py`, ligado no despachante) nega `vercel --prod` e `promote` de Client com bloqueio ou LANÇADA sem mapa. Reconhece prefixos de ambiente, `env`, `npx`/`pnpm dlx`/`bunx` e `vercel@versão`; o valor de `-t`, `--token` e de qualquer variável `*TOKEN*` é mascarado no ledger. Preview passa. Aprovação vale para uma implantação, numa janela de 30 min.
+- Verificação pós-deploy: PostToolUse (`prontidao.py --pos-deploy`) confere, com credencial somente leitura, se a produção subiu sem portão; sem credencial, exit 3. Furo declarado: deploy por push com integração git só é pego depois, e avisado.
+- Aceites fora do alcance do autor: `docs/aceites-ceo.json` só se escreve pela porta única (`--registrar-aceite`); o despachante nega escrita direta nele e nos transcripts de sessão. Citação do CEO só vale se estiver no transcript; sem transcript, só vale com o evento `aceite_registrado` de mesmo sha no ledger. O número de partes do mapa não cai sem aceite.
+- Response-guard de prontidão (REGRA 5, `prontidao_mode: bloqueio`): "pode lançar" e "como estamos" sem medição citada e datada são bloqueados uma vez por turno. Calibrado pelo warden em 28/11/2026 sobre as respostas finais de turno de sessões reais do operador (cerca de 3,8 mil; pegou cerca de 0,2%, nenhum falso positivo claro); o corpus não vem no produto, então o número não é reproduzível por quem baixa. Falha aberta se o yaml sumir (declarado).
+- LANÇADA lida do mapa: `client-truth.md` (LEI 2) e `quality-gate.md:52` derivam LANÇADA de `v2/lib/claims_prontidao.py`, nunca do texto do autor.
+- Dono e abertura: a ponte (`v2/squad/bridge.ps1`) não gera Client com `docs/maturidade.json` sem `dono_prontidao` ou com dono inexistente; o IDENTIFICA declara o dono; a abertura da sessão mostra o aviso `[PRODUTO COM BLOQUEIO]`; o fechamento de Task de Client recusa PASS com exit 2 ou 3 do medidor.
+- Piloto: um Client de software real ganhou o registro de 22 partes; o medidor o reprova com os bloqueios reais (nível 0 de 4). Nada foi implantado nem publicado.
+- Challenge Round (executa, revisa e desafia por mãos diferentes): 6 correções numa volta única (aceite verificado por evento no ledger, transcripts protegidos, parser do portão e máscara de token, CLI renomeado de `maturidade.py` para `prontidao.py` sem remendo de `sys.modules`, import tardio no portão, redação das leis L98 a L101).
+- Prova: `python v2/proof/check.py` com os testes novos de medidor, portão, aceite, claims, guard e ponte; cada trava vista falhando ao quebrar a regra de propósito. Furos declarados: driver real de banco não exercitado contra banco vivo; paráfrase fora da lista do guard passa; a promessa da página pública só é pega pelo bloco de jornada.
+
 ## [2.2.4] - 2026-11-25
 
 Uma regra só para o id de Client (TASK-1108). Medido pelo courier: `scripts/check-public-surface.ps1` tinha regex própria de palavra inteira para todo id do registro, e não usava a regra de contexto da 2.2.3; o `-RequireIdentityRegistry` do empacotamento reprovava 14 arquivos pela palavra comum "integridade" e nada publicava. Causa: duas medidas da mesma regra, escritas duas vezes.

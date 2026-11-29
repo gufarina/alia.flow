@@ -38,6 +38,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "lib"))
+import aceite_ceo  # noqa: E402
 import identity_guard  # noqa: E402
 import ledger  # noqa: E402
 import paths  # noqa: E402
@@ -452,6 +453,11 @@ def handle_post_orquestradora(event: dict) -> None:
 # Sem negacao, o dispatch NUNCA devolve decisao (revisao independente, TASK-804): um
 # "allow" explicito pula as perguntas de permissao do proprio host quando o Claude Code
 # roda fora do bypass. Dict vazio = "este hook nao tem opiniao", o host decide sozinho.
+def _portao_deploy():
+    import portao_deploy  # import tardio: so quem despacha Bash paga
+    return portao_deploy
+
+
 def _no_decision() -> dict:
     return {}
 
@@ -1164,6 +1170,9 @@ def handle_pretooluse_guard(event: dict) -> dict:
     # quando a chamada nasce dentro de um sub-agente (campo comum documentado
     # na doc oficial de hooks). Sem agent_id = sessao principal.
     event["_is_subagent"] = bool(event.get("agent_id"))
+    _negado_aceite = aceite_ceo.negar_escrita(tool_name, tool_input)  # TASK-1144 E6 (L100)
+    if _negado_aceite:
+        return _deny(_negado_aceite)
     if tool_name in ("Write", "Edit", "NotebookEdit", "MultiEdit"):
         _fp = tool_input.get("file_path") or tool_input.get("notebook_path") or ""
         if _e_marcador_proprio(_fp):
@@ -1429,6 +1438,18 @@ def handle_stop(event: dict) -> dict:
         if ultima and _resposta_predominante_em_ingles(ultima):
             return {"decision": "block",
                      "reason": "Resposta em ingles: reescreva em portugues do Brasil"}
+        # guarda de prontidao (L99, TASK-1144 E4): regra em engine/governance/response-guard.yaml
+        try:
+            import prontidao_guard  # noqa: E402 (import tardio)
+            regra = prontidao_guard.carregar_regra(os.environ.get("ALIA_RESPONSE_GUARD_YAML") or os.path.join(
+                os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                "engine", "governance", "response-guard.yaml"))
+            razao = prontidao_guard.violacao(
+                ultima or "", prontidao_guard.ultima_mensagem_usuario(event.get("transcript_path")), regra)
+            if razao:
+                return {"decision": "block", "reason": razao}
+        except Exception:
+            pass  # falha aberto: guarda quebrada nunca prende o operador
 
     if _end_lock_off():
         return {}
@@ -1493,6 +1514,22 @@ def _frescor_bloco() -> str:
         return ""
 
 
+def _prontidao_bloco() -> str:
+    """E7a (L4): aviso [PRODUTO COM BLOQUEIO] na abertura. Le so a medida gravada (nao roda prova). Em dia =
+    silencio. Fail-soft como o resto: erro grava no ledger e nao prende a sessao."""
+    try:
+        lib = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib")
+        sys.path.insert(0, lib)
+        import maturidade  # noqa: E402 (import tardio)
+        return maturidade.aviso_abertura(paths.studio_root())
+    except Exception as exc:
+        try:
+            ledger.append_event(_ledger_path(), {"event": "prontidao_aviso_error", "error": str(exc)[:300]})
+        except Exception:
+            pass
+        return ""
+
+
 def handle_session_start(event: dict) -> dict:
     # PULSO (Operacao Deep, TASK-847): startup/resume injeta o bloco "alia" (o unico source que
     # o dispatch tratava ate aqui era "compact", branch abaixo - nunca mexido). Sem pulso.json
@@ -1507,7 +1544,7 @@ def handle_session_start(event: dict) -> dict:
         except Exception:
             bloco = ""
         bloco_frescor = _frescor_bloco()  # TASK-856: aviso de conhecimento velho, combinado com o PULSO
-        partes = [b for b in (bloco, bloco_frescor, _espinha_abre_sessao(event)) if b]
+        partes = [b for b in (bloco, bloco_frescor, _prontidao_bloco(), _espinha_abre_sessao(event)) if b]
         if not partes:
             return {}
         return {"hookSpecificOutput": {"hookEventName": "SessionStart",
@@ -1664,7 +1701,15 @@ def main() -> int:
                 _write_stdout(_espinha_grafo(event) or _no_decision())
                 return 0
             if tool_name in ("Write", "Edit", "NotebookEdit", "MultiEdit", "Bash", "PowerShell"):
-                _write_stdout(handle_pretooluse_guard(event))
+                _out = handle_pretooluse_guard(event)
+                if tool_name in ("Bash", "PowerShell") and (
+                        (_out.get("hookSpecificOutput") or {}).get("permissionDecision") != "deny"):
+                    _porta = _portao_deploy().avaliar_pre(  # TASK-1144 E3: deploy de Production
+                        _project_dir(), str((event.get("tool_input") or {}).get("command") or ""),
+                        str(event.get("cwd") or ""), _ledger_path())
+                    if _porta:
+                        _out = _deny(_porta)
+                _write_stdout(_out)
                 return 0
             _write_stdout(_no_decision())
             return 0
@@ -1680,6 +1725,17 @@ def main() -> int:
                     pass
             if tool_name in ("Write", "Edit", "MultiEdit"):
                 handle_post_write_artifact_marker(event)
+            if tool_name in ("Bash", "PowerShell"):
+                try:  # TASK-1144 E8: producao que subiu sem portao; sombra, nunca derruba o PostToolUse
+                    _aviso = _portao_deploy().avaliar_pos(
+                        _project_dir(), str((event.get("tool_input") or {}).get("command") or ""),
+                        str(event.get("cwd") or ""), _ledger_path())
+                except Exception:
+                    _aviso = None
+                if _aviso:
+                    _write_stdout({"hookSpecificOutput": {"hookEventName": "PostToolUse",
+                                                          "additionalContext": _aviso}})
+                    return 0
             _write_stdout({})
             return 0
 

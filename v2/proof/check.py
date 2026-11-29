@@ -156,7 +156,7 @@ _BAIXA = 0x00004000  # BELOW_NORMAL_PRIORITY_CLASS (Windows; noutros SO a flag e
 _start_script(os.path.join(HERE, "run_proofs.py"), extra={"RUN_PROOFS_RELOGIO": "adiado"})  # relogio roda isolado (relogio.py)
 for _n in ("test_task.py", "test_ator.py", "test_gate.py", "test_migrate.py", "test_rsi_reincidencia.py", "test_rsi_decisao.py",
            "test_memoria_check.py", "test_frescor_estados.py", "test_grafo.py", "test_espinha.py", "test_ciclo.py",
-           "test_layout.py", "test_pacote.py", "test_validate.py", "test_licoes.py", "test_curta.py"):
+           "test_layout.py", "test_pacote.py", "test_validate.py", "test_licoes.py", "test_curta.py", "test_maturidade.py", "test_portao_deploy.py", "test_claims_prontidao.py", "test_guard_prontidao.py", "test_aceite_ceo.py", "test_prontidao_e7.py"):
     # test_grafo chama `python -m graphify` (pacote instalado no site do USUARIO): so ele mantem o site
     _start_script(os.path.join(HERE, _n), baixa=True, extra={"PYTHONNOUSERSITE": ""} if _n == "test_grafo.py" else None)
 for _n in ("test_risk.py", "test_slice.py"):
@@ -1895,6 +1895,12 @@ for _tn, _rot in (("test_rsi_reincidencia.py", "rsi_reincidencia.py (teste de re
                   ("test_rsi_decisao.py", "rsi_decisao.py (L91: padrao sem decisao em 3 dias reprova, com negativo)"),
                   ("test_memoria_check.py", "memoria_check.py (orfa + valido_de, com negativo)"),
                   ("test_frescor_estados.py", "frescor: estados do Client, sem divida, fechamento refaz indice e marca mapa (com negativo)"),
+                  ("test_maturidade.py", "maturidade: nivel calculado por prova com evidencia, catraca de bloqueio, dono, dispensa, JSON fechado (com negativo)"),
+                  ("test_portao_deploy.py", "portao de deploy de Production + pos-deploy + gancho LIGADO (L98 a L101, com negativo)"),
+                  ("test_claims_prontidao.py", "claims: LANCADO derivado do mapa de prontidao (L101, com negativo)"),
+                  ("test_guard_prontidao.py", "guarda de prontidao no Stop: afirmar 'pode lancar' sem a linha datada do medidor bloqueia (L99, com negativo)"),
+                  ("test_aceite_ceo.py", "aceite do CEO: citacao conferida no transcript, porta unica, medidor ignora aceite forjado, despachante nega Edit/Write/Bash (L100, com negativo)"),
+                  ("test_prontidao_e7.py", "prontidao E7a: bloco 3 (identidade do banco) e 4 (RLS, depende do 3), credencial com escrita, JSON sem vazamento, aviso de abertura, fechamento de Task (L1/L4, com negativo)"),
                   ("test_grafo.py", "grafo_saude / grafo_uso"),
                   ("test_espinha.py", "espinha: CLI alia, schema, adaptadores, trava do grafo/wiki (cada recusa com mutante)"),
                   ("test_layout.py", "layout: portao de pastas (caminho novo bloqueia, existente passa, cada regra com mutante)")):
@@ -2088,6 +2094,37 @@ _sx = _sandbox_tempdir("sintaxe-")
 with open(os.path.join(_sx, "quebrado.py"), "w", encoding="utf-8") as _fh:
     _fh.write('fh.write(x + "\n")\n'.replace("\n", "\n"))
 check("negativo sintaxe: string com quebra de linha real e PEGA pelo detector", len(_py_quebrados([_sx])) == 1)
+
+# ---- dono da prontidao na bridge (principios.md 7.7): fixture, 4 casos em paralelo ----
+def _dp_caso(tag: str, com_registro: bool, dono: str | None) -> tuple[int, str, bool]:
+    root = os.path.join(_sandbox_tempdir("dono-prontidao-"), tag)
+    ag = os.path.join(root, "clients", "fx-dp", "squad", "agents")
+    os.makedirs(ag)
+    if com_registro:
+        os.makedirs(os.path.join(root, "clients", "fx-dp", "docs"))
+        open(os.path.join(root, "clients", "fx-dp", "docs", "maturidade.json"), "w", encoding="utf-8", newline="\n").write("{}\n")
+    _top = f"dono_prontidao: {dono}\n" if dono else ""
+    open(os.path.join(root, "clients", "fx-dp", "squad", "squad.yaml"), "w", encoding="utf-8", newline="\n").write(
+        "squad:\n  client: fx-dp\n  name: Fixture dono\n  domain: fixture\n  status: active\n" + _top)
+    open(os.path.join(ag, "alpha.yaml"), "w", encoding="utf-8", newline="\n").write(
+        "id: alpha\ncamada: B\ndomain: fixture\ntools: [Read, Grep]\nbudget:\n  tool_calls: 20\n"
+        "output_contract:\n  max_lines: 60\n  evidence_tags: [MEDIDO, LIDO, INFERIDO]\n"
+        "grounding: client.md\nauthority:\n  decides: teste\n  escalates_to: teste\n")
+    open(os.path.join(ag, "alpha.md"), "w", encoding="utf-8", newline="\n").write("# alpha\n\nFixture.\n")
+    _p = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", os.path.join(V2, "squad", "bridge.ps1"),
+                         "-RepoRoot", root, "-Client", "fx-dp"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=_clean_env())
+    rc, out = _p.returncode, _p.stdout.decode("utf-8", "replace")
+    return rc, out,os.path.isfile(os.path.join(root, ".claude", "agents", "fx-dp-alpha.md"))
+
+
+from concurrent.futures import ThreadPoolExecutor as _DPPool  # noqa: E402
+with _DPPool(4) as _dp_ex:
+    _dp = [_dp_ex.submit(_dp_caso, *a) for a in (("a", True, None), ("b", True, "fantasma"), ("c", True, "alpha"), ("d", False, None))]
+    _dp = [f.result() for f in _dp]
+check("bridge dono_prontidao: registro SEM o campo reprova a geracao", _dp[0][0] != 0 and not _dp[0][2] and "dono_prontidao" in _dp[0][1], _dp[0][1][-200:])
+check("bridge dono_prontidao: dono inexistente reprova", _dp[1][0] != 0 and not _dp[1][2] and "fantasma" in _dp[1][1], _dp[1][1][-200:])
+check("bridge dono_prontidao: dono existente passa", _dp[2][0] == 0 and _dp[2][2], _dp[2][1][-200:])
+check("bridge dono_prontidao: Client sem registro passa sem o campo", _dp[3][0] == 0 and _dp[3][2], _dp[3][1][-200:])
 
 DT_TOTAL = time.perf_counter() - T0
 print(f"\n=== resultado ({DT_TOTAL:.2f} s) ===")

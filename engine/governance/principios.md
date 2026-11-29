@@ -67,6 +67,7 @@ Porquê: custo e rapidez importam, mas nunca à custa da causa nem da verdade.
 7.4 Afirmar só o que foi medido ou lido; estimativa é dita como estimativa. Fato exige "li" ou rótulo [INFERIDO], retrabalho se mostra bruto e limpo lado a lado, e lacuna conhecida é declarada, nunca escondida. (L14, L75, L93)
 7.5 Menor esforço que resolve de verdade: economia de tempo ou token nunca justifica pular a causa. Loops frugais, medida antes de screenshot, economia de token, pesquisa sem multiplicar agente, persona sem fantasia e ponta mais barata antes da rota. TRAVA: v2/proof/check.py (L89) e law-ledger-check.ps1 (formato em L44). (L21, L35, L41, L44, L89, L94)
 7.6 "Era o mais simples" não é justificativa aceita: só vale simplificação deliberada declarada com `frugal-debito:`, com teto da escolha e caminho de upgrade. (L36)
+7.7 Prontidão se mede no produto, não na Task: o nível (0 a 4) de cada parte é calculado de provas em ambiente real por comando de tipo aceito, protótipo é nível 0, 'pode lançar' só se responde com a medição citada e datada, e LANÇADA exige nível 4 nas partes que bloqueiam mais aceite escrito do CEO. TRAVA: SEM TESTE até a prova existir (L98 a L101).
 
 ## Onde foi parar cada lei
 

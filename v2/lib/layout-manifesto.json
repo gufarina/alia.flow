@@ -18,7 +18,7 @@
   "client_com_codigo_se_tem": ["package.json", "Cargo.toml"],
   "perfis": {
     "estudio": {
-      "raiz_arquivos": ["README.md", "PRIMEIROS-PASSOS.md", "AGENTS.md", "CHANGELOG.md", "LICENSE", "CREDITS.md", "VERSION", "alia.config.json", "iniciar-alia.bat", "atualizar-alia.bat", "CLAUDE.md", "mission-control.html", "state.json", "studio.yaml", ".gitignore", ".gitattributes", ".mcp.json", "opencode.json", "reverter-alia.bat", "skills-lock.json"],
+      "raiz_arquivos": ["README.md", "PRIMEIROS-PASSOS.md", "AGENTS.md", "CHANGELOG.md", "LICENSE", "CREDITS.md", "VERSION", "alia.config.json", "iniciar-alia.bat", "atualizar-alia.bat", "CLAUDE.md", "mission-control.html", "state.json", "pulso.json", "studio.yaml", ".gitignore", ".gitattributes", ".mcp.json", "opencode.json", "reverter-alia.bat", "skills-lock.json"],
       "raiz_pastas": ["engine", "v2", "scripts", "skills", "clients", "memory", "docs", "studio", "research", "out", "_arquivo", "_backups", "onboarding", "optional-mcps", "_inbox", "_retired", "tests", ".claude", ".agents", ".opencode", ".alia", ".git", ".github", ".impeccable", ".playwright-mcp", ".secrets", ".work"],
       "opacas": []
     },

@@ -293,6 +293,18 @@ def _close(args: argparse.Namespace) -> dict:
             # Client sem pasta na raiz achada: nao bloqueia, mas fica gravado (auditavel depois)
             task_fechada["recibo_conhecimento"] = {"veredito": "SEM_PASTA", "raiz": raiz_estudio, "quando": _now()}
 
+    linha_produto = []
+    if task_fechada.get("status") == "done" and task.get("client"):
+        # L1 (E7a): Client com mapa de prontidao. --check/--claims exit 2 ou 3 impede o PASS; exit 1 deixa fechar
+        # e a linha [PRODUTO COM BLOQUEIO] entra no resultado. Client sem registro: nada muda.
+        import maturidade
+        g = maturidade.gate_fechamento(_raiz_do_recibo(args), task["client"])
+        if g["bloqueia"]:
+            return _err("close recusado: prontidao do produto nao medida ou inexecutavel", regra="prontidao_produto",
+                        client=task["client"], linhas=g["linhas"],
+                        como_resolver="rode python v2/bin/prontidao.py --client <id> (e resolva o registro, a catraca ou a credencial)")
+        linha_produto = g["linhas"]
+
     if not task.get("validacao"):  # F4: close sem recibo de validate. SOMBRA: registra, nao recusa
         ledger.append_event(ledger_path, {"event": "fechou_sem_veredito", "task_id": args.id,
                                           "veredito_digitado": args.veredito})
@@ -310,7 +322,8 @@ def _close(args: argparse.Namespace) -> dict:
     _espelhar(ledger_path, task_fechada)
     _licao_para_rsi(_raiz_do_recibo(args), task_fechada)
     criadas = licoes.registrar(ledger_path, task_fechada, events)  # F5: o REPORT fecha o loop
-    return _ok(task=task_fechada, licoes_registradas=[l["id"] for l in criadas], custo_somado_do_ledger=cost)
+    return _ok(task=task_fechada, licoes_registradas=[l["id"] for l in criadas], custo_somado_do_ledger=cost,
+               **({"produto": linha_produto} if linha_produto else {}))
 
 
 def _licao_para_rsi(raiz: str, task: dict) -> None:

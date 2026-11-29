@@ -49,7 +49,7 @@ Seis perguntas, todas inegociaveis. Reprovar uma e reprovar o Artifact.
 > README publico) - a [lei da fonte de verdade do cliente](client-truth.md), 07/jul: (a) fontes
 > curadas do Client (BRAND/PRD/persona) DECLARADAS e carregadas antes de produzir; (b) todo claim
 > quantitativo, feature e tagline rastreado ao registro de claims - numero fabricado por soma de
-> fontes distintas = Fail; feature nao-LANCADA anunciada = Fail; identidade/angulo VETADO pelo
+> fontes distintas = Fail; feature nao-LANCADA anunciada = Fail; Client com codePath: LANCADO so vale derivado do mapa (`partes:` em nivel 4, medicao de ate 7 dias, aceite do CEO; sem isso Fail "nao medido"; `python v2/bin/prontidao.py --client <id> --claims`); identidade/angulo VETADO pelo
 > Operator ressuscitado = Fail; (c) gramatica completa da lingua do publico + zero vocabulario de
 > bastidor (regra interna de operacao nao vaza pra peca); (d) ativos de marca vindos do inventario
 > oficial do Client, nunca recriados por descuido.

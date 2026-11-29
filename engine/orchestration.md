@@ -26,6 +26,10 @@ protocolo ja falhou no passo DELEGA.
    errar o escopo pela regua de [skills/alinhamento](../skills/alinhamento/SKILL.md) e escolhe:
    abaixo do piso executa e declara a suposicao; do piso pra cima roda UMA rodada de alinhamento
    (max 4 perguntas, max 2 rodadas, cada uma com recomendacao) ANTES de registrar e delegar.
+   Client com registro de prontidao (`clients/<id>/docs/maturidade.json`) e bloqueio aberto: a Alia
+   roda `python v2/bin/prontidao.py --client <id> --check`; se o pedido nao destrava nenhuma parte que
+   bloqueia, diz em UMA linha "isto nao destrava o lancamento, que segue bloqueado por <pior parte>" e
+   segue o pedido - nunca recusa, nunca cala; a decisao e do CEO (`principios.md` 7.7).
    *Sem Client = sem Task.* *Alinhamento e sub-passo do IDENTIFICA, nunca um sexto passo.*
    **Ponta mais barata (LEI, 23/11/2026, mandato do CEO, L94).** Antes de escolher a rota, a Alia
    responde em uma linha: (a) qual e o RESULTADO que o operador recebe (uma imagem, um texto, uma

@@ -83,13 +83,14 @@ function Get-ScalarValue {
 # squad.yaml: camada por id (override) + quem e o Gateway (gateway: id | gateway: true | squad.owner).
 function Read-SquadYamlInfo {
     param([Parameter(Mandatory = $true)][string]$Path)
-    $map = @{}; $curId = $null; $topGateway = $null; $memberGateway = $null; $owner = $null; $inSquad = $false
+    $map = @{}; $curId = $null; $topGateway = $null; $memberGateway = $null; $owner = $null; $inSquad = $false; $dono = $null
     foreach ($line in (Get-Content -Path $Path -Encoding UTF8)) {
         if ($line -match '^squad:\s*$') { $inSquad = $true; continue }
         if ($inSquad) {
             if ($line -match '^\S') { $inSquad = $false }
             elseif ($line -match '^\s+owner:\s*([^\s#]+)') { $owner = $Matches[1].Trim() }
         }
+        if ($line -match '^dono_prontidao:\s*([^\s#]+)') { $dono = $Matches[1].Trim(); continue }
         if ($line -match '^gateway:\s*([^\s#]+)') { $topGateway = $Matches[1].Trim(); continue }
         if ($line -match '^\s*-\s*id:\s*([^\s#]+)') { $curId = $Matches[1].Trim(); continue }
         if ($curId) {
@@ -98,7 +99,7 @@ function Read-SquadYamlInfo {
         }
     }
     $gw = if ($topGateway) { $topGateway } elseif ($memberGateway) { $memberGateway } elseif ($owner) { $owner } else { $null }
-    return [pscustomobject]@{ Camadas = $map; GatewayId = $gw }
+    return [pscustomobject]@{ Camadas = $map; GatewayId = $gw; DonoProntidao = $dono }
 }
 
 # ---- PERSONA SEM FANTASIA. Uma regra no nucleo, vale para todo squad. ----

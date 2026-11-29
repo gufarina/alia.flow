@@ -143,6 +143,12 @@ camada) - nao escreve bundle nenhum, sem flag de bypass. `knowledge[]` nao vazio
 <dir>`. Squad existente sem os campos: preencha o yaml (a mensagem do `throw` traz o default da camada);
 o `-MigrateContract` saiu na modularizacao de 01/10/2026.
 
+**Dono da prontidao.** Client com registro de prontidao (`clients/<id>/docs/maturidade.json`) declara no
+topo do `squad.yaml` `dono_prontidao: <id do Specialist>`; o id tem de existir em `squad/agents/`. Faltou
+ou aponta para agente inexistente: a bridge nao gera nenhum bundle daquele Client (erro claro, exit 1).
+Client sem registro nao muda nada. Papel sem medidor e decoracao: o dono e quem mantem o registro
+(`principios.md` 7.7).
+
 ### Bridge modular, macro e persona sem fantasia
 
 - **Uma fonte, N saidas.** Fonte: `agents/{id}.md` + `.yaml` + `squad.yaml`. O nucleo `v2/squad/bridge.ps1`

@@ -42,3 +42,21 @@ min_claims: 3
 # registra isso no resumo do stdout (modo aviso) como sinal de possivel resposta grande demais
 # sem delegacao - so para medir tendencia, nunca vira violacao sozinho.
 min_chars_informativo: 1500
+
+# REGRA 5 (PRONTIDAO, L99, principios.md 7.7, TASK-1144 E4) - resposta ao operador que afirma
+# prontidao ("pode lancar", "pronto para o ar", "ja da para soltar") sem citar a medicao datada do
+# prontidao.py (linha [PRODUTO COM BLOQUEIO] ou OK <id>: N/4 com data, ou a frase "nao medido")
+# e barrada no Stop (uma vez; o anti-laco stop_hook_active deixa a 2a volta passar). Nasce em
+# BLOQUEIO por decisao: nenhum mecanismo nascido em aviso virou bloqueio (ver CONSERTO acima).
+# Aplicada por v2/lib/prontidao_guard.py, chamada em handle_stop de v2/hooks/dispatch.py (o mesmo
+# gancho de Stop que ja barra resposta em ingles). Os padroes rodam sobre o texto da resposta em
+# minusculas, SEM acento, sem bloco de codigo e sem caminho/URL. Negacao ("nao pode lancar", "nao
+# esta pronto para o ar") nao dispara. Alem dos padroes, vale o caso "como estamos": se a ultima
+# fala do operador pergunta prontidao e a resposta descreve o estado do produto sem a linha, barra.
+# Calibragem contra o log real e furos conhecidos: engine/governance/response-guard.md, REGRA 5.
+prontidao_mode: bloqueio
+prontidao_gatilhos:
+  - '(?:^|[.!?:;\n#*>-]\s*)(ja )?pode(m)? (lancar|publicar|ir (pro|para o) ar|subir (pro|para o) ar|soltar)\b'
+  - '(?<!nao )(?<!nao esta )(?<!nao estao )(?<!nao fica )(?<!ainda nao )(?<!nao ta )\bpront[oa]s? (pra|para) (o )?(lancar|lancamento|publicar|ar|producao|publico|go.?live)\b'
+  - '(?:^|[.!?:;\n#*>-]\s*)(ja )?da (pra|para) (lancar|publicar|soltar)\b'
+  - '\bliberad[oa] (pra|para) (o )?(lancamento|publico|ar)\b'

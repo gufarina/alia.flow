@@ -31,6 +31,11 @@
 | **Instancia aplicada** | A instalacao privada do produto (a pasta de dados do operador, definida em alia.config.json): a operacao real, os clientes reais e o material de marca/marketing do operador. | Contexto Operador |
 | **Contexto Operador** | O bounded context da instancia aplicada: dados, clientes, squads e go-to-market do operador. Privado, fora do open source. | Contexto Operador |
 | **studio.example** | A Studio-modelo limpa de referencia que viaja com o produto (so o demo acme-saas). Nunca contem dado real de operador. | Contexto Produto (CLEAN) |
+| **Maturidade** | Nível 0 a 4 de uma parte do produto, calculado de provas em ambiente real; nunca declarado | Bounded context novo "Prontidão" (só Client que entrega software) |
+| **Prontidão** | Nível do produto = o da pior parte que bloqueia, com data da medição | Prontidão; responde "pode lançar?" |
+| **Parte** | Unidade do mapa (login, pagamento, motor de cálculo) com nível e dono; o total só cai com aceite do CEO | Prontidão; um produto real tinha 22 |
+| **Bloqueio** | Parte abaixo do nível 4 que impede lançar, com dono e data; sai só por escrito do CEO | Prontidão |
+| **LANÇADA** | Nível 4 nas partes que bloqueiam mais aceite escrito do CEO; não é um nível | Prontidão; lido por client-truth e quality-gate |
 
 ---
 

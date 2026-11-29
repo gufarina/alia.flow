@@ -40,6 +40,9 @@ Toda peca PUBLICA (landing, site, social, deck de venda, README publico) so pode
   soma de fontes distintas e fabricacao, nao matematica.
 - **Feature**: somente com status LANCADO. Roadmap, DESENHADO, em-voo, interno = nao existe
   para o publico. Anunciar feature nao-lancada e vender mentira com data marcada.
+  Client com codePath: cada claim de feature cita `partes:` (ids do mapa de prontidao) e LANCADO e DERIVADO
+  (todas em nivel 4 na ultima medicao de ate 7 dias E aceite do CEO); sem medicao recente = Fail "nao medido",
+  sem `partes:` = Fail (L101, `v2/lib/claims_prontidao.py`). Client sem codePath segue a regra acima.
 - **Tagline/identidade**: somente a vigente na fonte curada. Em conflito entre docs, vence a
   decisao do Operator mais recente e registrada; na duvida real, pergunta-se UMA vez e a
   resposta e REGISTRADA na fonte (LEI 1, alimentar).
