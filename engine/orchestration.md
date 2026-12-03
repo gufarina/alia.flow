@@ -330,6 +330,18 @@ Guardrail que confere esta lei: `scripts/law-ledger-check.ps1` secao (A2)/(B), q
 ponteiro (`engine/orchestration.md`, a secao acima) esta registrado no law-ledger com teste
 citado - ver `engine/governance/law-ledger.md`, L40.
 
+## Sub-sessao (LEI L102, TASK-1229, mandato do CEO: mais autonomia pra criar sub-sessao)
+
+A Alia abre sub-sessao SOZINHA, sem perguntar ao CEO, quando: (a) a frente e independente do resto;
+(b) a sessao chega perto de um limite (orcamento de tokens, disjuntor de subagentes, contexto); (c) o CEO
+pede trabalho em paralelo. A recusa do orcamento (`orcamento_esgotado`) ou do disjuntor
+(`disjuntor_subagentes`) nao e parada: traz o comando de `v2/bin/passagem.py` e a sub-sessao abre com essa passagem.
+
+- Cada sub-sessao nasce com brief completo (tarefa, arquivos, o que e pronto), Task propria, teto de gasto e
+  um aviso de uma linha ao CEO com o link.
+- A sub-sessao nunca herda autorizacao: publicar no GitHub, enviar mensagem a terceiros e mexer em dinheiro ou
+  credencial continuam pedindo o sim do CEO, em cada sub-sessao.
+
 ## Plano de varias etapas tem diario em disco (LEI, TASK-598, 15/09/2026)
 
 > LEI: toda Task que se desdobra em varias etapas (um PLANO) tem um ARQUIVO VIVO em disco -

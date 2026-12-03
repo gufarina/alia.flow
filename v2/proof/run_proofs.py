@@ -615,22 +615,98 @@ for _caminho in (os.path.join(_w1_cl, "settings.json"), os.path.join(_w1_cl, "sk
                                "tool_input": {"file_path": _caminho, "content": "x"}}, dispatch=_w1_mk)
     check("kernel: NEGATIVO - mutante sem a protecao deixa passar " + os.path.basename(_caminho), out == {}, str(out))
 
-# Teto de 20 subagentes por sessao - o 21o Agent/Task e negado com mensagem.
+# Orcamento de TOKENS por sessao (L85 refeita, TASK-1229): gasto real (Stop) + reserva por subagente em voo.
+def _w1_agent(sid):
+    return {"hook_event_name": "PreToolUse", "tool_name": "Agent", "session_id": sid,
+            "tool_input": {"subagent_type": "x-y", "prompt": "p"}}
+
+
+def _w1_stop(sid, aid, tokens, dispatch=None, env=None):
+    caminho = os.path.join(SANDBOX, f"tr-{aid}.jsonl")
+    with open(caminho, "w", encoding="utf-8") as fh:
+        fh.write(json.dumps({"message": {"id": "m1", "usage": {"output_tokens": tokens}}}) + "\n")
+    return run_dispatch({"hook_event_name": "SubagentStop", "session_id": sid, "agent_id": aid, "agent_type": "x-y",
+                         "agent_transcript_path": caminho}, dispatch=dispatch, env_extra=env)
+
+
+def _w1_ciclo(sid, n, tokens=1000, dispatch=None, env=None):
+    """n subagentes baratos: cada Agent seguido do seu Stop real. Devolve as negacoes (bool)."""
+    neg = []
+    for i in range(n):
+        neg.append(_negou(run_dispatch(_w1_agent(sid), dispatch=dispatch, env_extra=env)[0]))
+        _w1_stop(sid, f"{sid}-a{i}", tokens, dispatch, env)
+    return neg
+
+
+def _w1_evs(nome):
+    return [e for e in read_ledger() if e.get("event") == nome]
+
+
 fresh_sandbox()
-_w1_ag = {"hook_event_name": "PreToolUse", "tool_name": "Agent", "session_id": "w1-teto",
-          "tool_input": {"subagent_type": "x-y", "prompt": "p"}}
-_w1_neg20 = [_negou(run_dispatch(_w1_ag)[0]) for _ in range(20)]
-check("teto: os 20 primeiros Agent da sessao passam", not any(_w1_neg20), str(_w1_neg20))
-out, _, _ = run_dispatch(_w1_ag)
-check("teto: o 21o Agent da MESMA sessao e NEGADO com mensagem do teto",
-      _negou(out) and "teto de 20 subagentes" in out["hookSpecificOutput"]["permissionDecisionReason"], str(out))
-out, _, _ = run_dispatch({**_w1_ag, "session_id": "w1-outra"})
-check("teto: positivo - outra sessao comeca do zero", not _negou(out), str(out))
+_w1_n = _w1_ciclo("w1-barato", 30)
+check("orcamento: 30 subagentes baratos (Stop real pequeno) PASSAM, inclusive o 21o e o 30o", not any(_w1_n), str(_w1_n))
+out, _, _ = run_dispatch(_w1_agent("w1-outra"))
+check("orcamento: positivo - outra sessao comeca do zero", not _negou(out), str(out))
+
 fresh_sandbox()
-_w1_mt = _mutante_dispatch("teto", [("SUBAGENT_CAP = 20", "SUBAGENT_CAP = 10 ** 9")])
-_w1_mneg = [_negou(run_dispatch({**_w1_ag, "session_id": "w1-mt"}, dispatch=_w1_mt)[0]) for _ in range(21)]
-check("teto: NEGATIVO - mutante sem teto deixa o 21o passar (a prova acima o pega)", not any(_w1_mneg), str(_w1_mneg))
+_w1_ciclo("w1-caro", 1, tokens=11_000_000)
+out, _, _ = run_dispatch(_w1_agent("w1-caro"))
+_w1_msg = out.get("hookSpecificOutput", {}).get("permissionDecisionReason", "")
+check("orcamento: sessao acima do orcamento e NEGADA, a mensagem cita gasto, orcamento e passagem.py",
+      _negou(out) and "passagem.py" in _w1_msg and "10,000,000" in _w1_msg and "SUB-SESSAO" in _w1_msg, _w1_msg)
+_w1_ev = _w1_evs("orcamento_esgotado")
+check("orcamento: a negacao grava `orcamento_esgotado` no ledger com session_id, tokens, orcamento e contagem",
+      len(_w1_ev) == 1 and _w1_ev[0].get("session_id") == "w1-caro" and _w1_ev[0].get("tokens", 0) >= 11_000_000
+      and _w1_ev[0].get("orcamento") == 10_000_000 and _w1_ev[0].get("contagem") == 1, str(_w1_ev))
+out, _, _ = run_dispatch(_w1_agent("w1-caro"), env_extra={"ALIA_ORCAMENTO_SESSAO": "50000000"})
+check("orcamento: ALIA_ORCAMENTO_SESSAO sobrescreve o teto", not _negou(out), str(out))
+
 fresh_sandbox()
+_w1_par = [_negou(run_dispatch(_w1_agent("w1-par"))[0]) for _ in range(15)]
+out, _, _ = run_dispatch(_w1_agent("w1-par"))
+check("orcamento em paralelo: 15 Agent sem Stop (so reservas) passam e o 16o e NEGADO",
+      not any(_w1_par) and _negou(out), str(_w1_par) + str(out))
+
+fresh_sandbox()
+_w1_env = {"ALIA_ORCAMENTO_SESSAO": "1000000"}
+run_dispatch(_w1_agent("w1-vazio"), env_extra=_w1_env)
+_w1_stop("w1-vazio", "w1-vazio-a0", 0, env=_w1_env)
+out2, _, _ = run_dispatch(_w1_agent("w1-vazio"), env_extra=_w1_env)
+out3, _, _ = run_dispatch(_w1_agent("w1-vazio"), env_extra=_w1_env)
+check("orcamento: Stop com uso vazio MANTEM a reserva (nunca conta zero): o 3o e negado",
+      not _negou(out2) and _negou(out3), str(out2) + str(out3))
+
+fresh_sandbox()
+_w1_d = _w1_ciclo("w1-disj", 100)
+out, _, _ = run_dispatch(_w1_agent("w1-disj"))
+check("disjuntor: 100 subagentes baratos passam e o 101o e NEGADO", not any(_w1_d) and _negou(out), str(out))
+_w1_ev = _w1_evs("disjuntor_subagentes")
+check("disjuntor: grava `disjuntor_subagentes` no ledger com contagem 100",
+      len(_w1_ev) == 1 and _w1_ev[0].get("contagem") == 100 and _w1_ev[0].get("session_id") == "w1-disj", str(_w1_ev))
+
+fresh_sandbox()
+_w1_m1 = _mutante_dispatch("orc", [("if _gasto_sessao(ent) >= orc:", "if False:")])
+_w1_ciclo("w1-m1", 1, tokens=11_000_000, dispatch=_w1_m1)
+out, _, _ = run_dispatch(_w1_agent("w1-m1"), dispatch=_w1_m1)
+check("orcamento: NEGATIVO - mutante sem a checagem de orcamento deixa a sessao estourada passar", not _negou(out), str(out))
+fresh_sandbox()
+_w1_m2 = _mutante_dispatch("reserva", [('ent["reservas"] = int(ent.get("reservas", 0)) + 1', 'ent["reservas"] = int(ent.get("reservas", 0))')])
+_w1_mp = [_negou(run_dispatch(_w1_agent("w1-m2"), dispatch=_w1_m2)[0]) for _ in range(16)]
+check("orcamento: NEGATIVO - mutante sem a reserva deixa os 16 Agent sem Stop passarem", not any(_w1_mp), str(_w1_mp))
+fresh_sandbox()
+_w1_m3 = _mutante_dispatch("disj", [('if int(ent.get("n", 0)) >= DISJUNTOR_SUBAGENTES:', "if False:")])
+_w1_ciclo("w1-m3", 100, dispatch=_w1_m3)
+out, _, _ = run_dispatch(_w1_agent("w1-m3"), dispatch=_w1_m3)
+check("disjuntor: NEGATIVO - mutante sem o disjuntor deixa o 101o passar", not _negou(out), str(out))
+fresh_sandbox()
+
+# Regra de sub-sessao (L102): prova de TEXTO no orchestration.md; o mutante que apaga a clausula tem que cair.
+_w1_orch = open(os.path.join(V2, "..", "engine", "orchestration.md"), encoding="utf-8").read()
+_w1_regra = lambda t: ("## Sub-sessao" in t and "SOZINHA, sem perguntar ao CEO" in t and "nunca herda autorizacao" in t
+                       and "publicar no GitHub" in t and "passagem.py" in t)
+check("sub-sessao: orchestration.md tem a regra e a clausula `nunca herda autorizacao`", _w1_regra(_w1_orch))
+check("sub-sessao: NEGATIVO - mutante que apaga a clausula `nunca herda autorizacao` reprova",
+      not _w1_regra(_w1_orch.replace("nunca herda autorizacao", "herda")))
 
 # Gate: fechar Task exige artifact que EXISTA em disco (a lei L65/L76 era so `if not artifact`).
 _w1_close = lambda art: {"hook_event_name": "PreToolUse", "tool_name": "Bash", "session_id": "w1",

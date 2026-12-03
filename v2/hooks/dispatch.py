@@ -116,8 +116,9 @@ def handle_pre_agent(event: dict) -> None:
     })
 
 
-SUBAGENT_CAP = 20  # teto de Agent/Task por sessao E ator (F2) - o 21o e negado
-SUBAGENT_CAP_SESSAO = 40  # F3: teto GLOBAL de Agent/Task por sessao, somando todos os atores
+ORCAMENTO_SESSAO_TOKENS = 10_000_000  # teto de GASTO por sessao (real + reservas); ALIA_ORCAMENTO_SESSAO sobrescreve
+RESERVA_SUBAGENTE_TOKENS = 700_000  # media medida por subagente: vale ate o Stop trazer o valor real
+DISJUNTOR_SUBAGENTES = 100  # so contra laco descontrolado: Agent/Task por sessao, somando todos os atores
 _ATOR_ATUAL = ledger.ATOR_PRINCIPAL
 
 
@@ -194,42 +195,83 @@ def _ator_do_evento(event: dict) -> str:
     return ledger.ATOR_PRINCIPAL
 
 
+def _orcamento_sessao() -> int:
+    try:
+        return int(os.environ.get("ALIA_ORCAMENTO_SESSAO") or ORCAMENTO_SESSAO_TOKENS)
+    except ValueError:
+        return ORCAMENTO_SESSAO_TOKENS
+
+
+def _gasto_sessao(ent: dict) -> int:
+    """Gasto da sessao = tokens reais (Stop) + uma RESERVA por subagente ainda em voo."""
+    return sum((ent.get("real") or {}).values()) + RESERVA_SUBAGENTE_TOKENS * int(ent.get("reservas", 0))
+
+
+def _negar_orcamento(evento: str, sid, ent: dict, orcamento: int) -> dict:
+    gasto, n = _gasto_sessao(ent), int(ent.get("n", 0))
+    ledger.append_event(_ledger_path(), {"event": evento, "session_id": sid, "tokens": gasto,
+                                         "orcamento": orcamento, "contagem": n})
+    cmd = (f'python v2/bin/passagem.py --state "{os.path.join(os.path.dirname(_ledger_path()), 'state.json')}" --ledger "{_ledger_path()}" '
+           f'--titulo "sub-sessao {str(sid)[:8]}" --out artifacts/coordination')
+    if evento == "orcamento_esgotado":
+        motivo = f"a sessao gastou ~{gasto:,} tokens (real + reservas) e o orcamento era {orcamento:,}"
+    else:
+        motivo = f"a sessao ja acionou {n} subagentes (disjuntor de {DISJUNTOR_SUBAGENTES}, contra laco descontrolado)"
+    return _deny(f"guard: {motivo}. Nao pare: passe o trabalho a uma SUB-SESSAO NOVA com brief. Gere a passagem com "
+                 f"`{cmd}` e abra a sub-sessao com esse arquivo como primeira leitura (Task propria, teto de gasto, "
+                 "uma linha ao CEO com o link).")
+
+
 def _subagent_cap_check(event: dict) -> dict | None:
-    """Conta Agent/Task por sessao num sidecar do ledger (O(1), nunca le o activity.jsonl).
-    Devolve a negacao quando a sessao ja gastou o teto; senao incrementa e devolve None.
+    """Orcamento de TOKENS por sessao (nao contagem). Sidecar `subagentes`, por sessao:
+    `real` {agent_id: tokens} (so o Stop grava), `reservas` (subagentes em voo, RESERVA_SUBAGENTE_TOKENS cada)
+    e `n` (disjuntor). Aqui: nega se real+reservas >= orcamento, ou se n >= DISJUNTOR; senao reserva e conta.
+    Casamento reserva<->Stop: FILA por sessao (o agent_id so nasce depois do spawn e o Stop nao traz o
+    tool_use_id): cada Stop com uso real baixa UMA reserva. Stop perdido ou sem uso = reserva fica (lado seguro).
     Sem session_id nao ha como contar: libera (falha aberta, so este teto)."""
     sid = event.get("session_id")
     if not sid:
         return None
     path = ledger.sidecar_path(_ledger_path(), "subagentes")
-    # 2.1.3: ler-contar-gravar sob lock + escrita atomica. Antes, dois Agent em paralelo perdiam uma
-    # contagem e um JSON lido pela metade zerava o teto da sessao (falha aberta).
-    with trava.trava(path):
-        try:
-            with open(path, "r", encoding="utf-8") as fh:
-                cont = json.load(fh)
-            if not isinstance(cont, dict):
-                cont = {}
-        except (OSError, json.JSONDecodeError):
-            cont = {}
-        chave = ledger.chave_ator(sid, event.get("_ator"))
-        n = int(cont.get(chave, 0))
-        if n >= SUBAGENT_CAP:
-            return _deny(f"guard: teto de {SUBAGENT_CAP} subagentes por sessao atingido ({n} ja acionados). "
-                         "Feche esta sessao e abra outra, ou trabalhe sem delegar mais.")
-        # F3: teto GLOBAL da sessao (soma de todos os atores). Tarefa sem teto vira milhoes.
-        chave_total = "total#" + str(sid)
-        total = int(cont.get(chave_total, 0))
-        if total >= SUBAGENT_CAP_SESSAO:
-            return _deny(f"guard: teto global de {SUBAGENT_CAP_SESSAO} subagentes na sessao atingido ({total} ja acionados, "
-                         "somando todos os atores). Feche esta sessao e abra outra.")
-        cont[chave_total] = total + 1
-        cont[chave] = n + 1
+    with trava.trava(path):  # ler-contar-gravar sob lock + escrita atomica (2.1.3)
+        cont = _ler_sidecar_subagentes(path)
+        ent = cont.setdefault("s#" + str(sid), {"real": {}, "reservas": 0, "n": 0})
+        orc = _orcamento_sessao()
+        if _gasto_sessao(ent) >= orc:
+            return _negar_orcamento("orcamento_esgotado", sid, ent, orc)
+        if int(ent.get("n", 0)) >= DISJUNTOR_SUBAGENTES:
+            return _negar_orcamento("disjuntor_subagentes", sid, ent, orc)
+        ent["n"] = int(ent.get("n", 0)) + 1
+        ent["reservas"] = int(ent.get("reservas", 0)) + 1
         try:
             trava.gravar_atomico(path, json.dumps(cont))
         except OSError:
             pass
     return None
+
+
+def _ler_sidecar_subagentes(path: str) -> dict:
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            cont = json.load(fh)
+        return cont if isinstance(cont, dict) else {}
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+def _troca_reserva_pelo_real(session, agent_id: str, tokens: int) -> None:
+    """SubagentStop com uso real: baixa UMA reserva da fila da sessao e grava o valor real (idempotente por agent_id)."""
+    if not session or not tokens or tokens <= 0:
+        return  # uso vazio: MANTEM a reserva, nunca conta zero
+    path = ledger.sidecar_path(_ledger_path(), "subagentes")
+    with trava.trava(path):
+        cont = _ler_sidecar_subagentes(path)
+        ent = cont.get("s#" + str(session))
+        if not ent or agent_id in ent.get("real", {}):
+            return
+        ent.setdefault("real", {})[agent_id] = int(tokens)
+        ent["reservas"] = max(0, int(ent.get("reservas", 0)) - 1)
+        trava.gravar_atomico(path, json.dumps(cont))
 
 
 def _infer_task_id(event: dict) -> str | None:
@@ -437,6 +479,10 @@ def handle_subagent_stop(event: dict) -> None:
     tokens = sum(v for k, v in usage.items() if k != "tool_calls")
     import pacote
     session = event.get("session_id")
+    try:  # orcamento da sessao: troca a reserva do Pre pelo gasto real
+        _troca_reserva_pelo_real(session, str(agent_id), tokens)
+    except Exception:
+        pass
     tid = pacote.task_do_agente(str(session), str(event.get("agent_type") or "")) or paths.read_current_task(session)
     if not ja_gravado:
         ledger.append_event(_ledger_path(), {

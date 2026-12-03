@@ -18,6 +18,17 @@ testado na instancia viva (a instancia aplicada) antes de fechar. Um update = um
 reversivel. Fluxo: alterar engine -> bump VERSION -> entrada no CHANGELOG -> smoke-test-studio
 ALL GREEN -> tag.
 
+## [2.5.0] - 2026-12-03
+
+A 2.5.0 troca o limite de ajudantes por orçamento de gasto (TASK-1229):
+
+- Acabou o limite de 20 ajudantes por sessão. Ele parou trabalho em 26 sessões e não segurava custo: uma sessão gastou 38,5 milhões de tokens com 19 ajudantes sem o limite disparar. Agora a sessão tem orçamento de 10 milhões de tokens, medido pelo gasto real de cada ajudante (`ALIA_ORCAMENTO_SESSAO` ajusta o valor).
+- Ajudante que ainda está rodando já conta com uma reserva de 700 mil tokens, a média medida. Se o gasto real não chegar, a reserva continua contando, e o gasto nunca é contado como zero.
+- Um disjuntor de 100 ajudantes por sessão fica só contra laço descontrolado.
+- Quando o orçamento acaba, a resposta deixa de ser uma parada seca: vem o comando pronto da passagem (`passagem.py`) para o trabalho seguir numa sessão nova. Toda negação grava `orcamento_esgotado` ou `disjuntor_subagentes` no registro.
+- Lei L102: a Alia abre sub-sessão sozinha quando a frente é independente, quando a sessão chega perto de um limite ou quando o CEO pede trabalho em paralelo. A sub-sessão nasce com brief, Task, teto e um aviso de uma linha. Ela nunca herda autorização para publicar, enviar mensagem a terceiros ou mexer em dinheiro ou credencial.
+- Prova: `v2/proof/run_proofs.py` tem provas positivas, negativas e mutantes de orçamento, reserva, disjuntor e da cláusula de autorização.
+
 ## [2.4.0] - 2026-12-01
 
 A 2.4.0 traz 15 mudanças:

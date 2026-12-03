@@ -30,7 +30,7 @@ Porquê: ninguém é bom juiz do próprio trabalho, então executar, aprovar e m
 3.2 O Especialista recebe contrato completo (orçamento, tags de evidência, autoridade e a quem escala) e briefing de 7 campos com ramos previsíveis. (L48, L52, L74)
 3.3 O Artifact só sai de "produz" depois do Quality Gate, com seus 6 critérios; todo veredito de gate de peça é registrado por volta no .gate.md, e a sessão nunca aprova o próprio trabalho (na faixa curta o veredito é de script). TRAVA: v2/proof/test_curta.py. (L01, L11, L79, L95)
 3.4 Número publicado só sai com comando que o reproduz, e quem reproduziu é outra mão, não quem mediu. TRAVA: scripts/package-release.ps1. (L78)
-3.5 Hierarquia do sub-agente: só recebe trabalho depois do gateway_ack do líder, só aciona o leitor barato e nunca publica nem reescreve histórico. TRAVA: v2/proof/test_espinha.py (L84) e scripts/publish-gate.ps1 (L70). (L84, L66, L70)
+3.5 Hierarquia do sub-agente: só recebe trabalho depois do gateway_ack do líder, só aciona o leitor barato e nunca publica nem reescreve histórico. TRAVA: v2/proof/test_espinha.py (L84) e scripts/publish-gate.ps1 (L70); sub-sessão nunca herda autorização de publicar, enviar a terceiros ou mexer em dinheiro e credencial: v2/proof/run_proofs.py (L102). (L84, L66, L70, L102)
 3.6 Núcleo e kernel não são reescritos por quem executa: 10 princípios invioláveis, RSI nunca toca o núcleo, engine/ do motor é protegido. TRAVA: law-ledger-check.ps1 (formato), scripts/guard-core.ps1, v2/proof/test_ciclo.py. (L02, L04, L92)
 
 ## 4. Toda entrega atualiza a documentação sozinha
@@ -62,7 +62,7 @@ Porquê: o CEO não pode ser gargalo, então a Alia investiga fato e decide o qu
 Porquê: custo e rapidez importam, mas nunca à custa da causa nem da verdade.
 
 7.1 Corrigir a causa, nunca a consequência (5 porquês até a origem): Task de correção só fecha com causa-raiz de 40+ caracteres, aprendizado que se repete sem cair reprova, e guard que mede a unidade errada (Turno, Sessão ou Task) é a causa a atacar. TRAVA: scripts/register-task.ps1, v2/proof/test_rsi_reincidencia.py, law-ledger-check.ps1 (formato em L40). (L77, L86, L40)
-7.2 Instalar trava e provar quebrando de propósito: teto de chamadas é máquina e não texto de brief (acusação a posteriori quando o host não permite bloquear), máximo de 20 subagentes por sessão, e limite de tempo da prova proporcional ao piso da máquina. TRAVA: v2/proof/run_proofs.py (L85), v2/proof/check.py com piso.py e relogio.py (L96). (L64, L85, L96)
+7.2 Instalar trava e provar quebrando de propósito: teto de chamadas é máquina e não texto de brief (acusação a posteriori quando o host não permite bloquear), orçamento de tokens por sessão (gasto real mais reservas, com disjuntor de 100 subagentes), e limite de tempo da prova proporcional ao piso da máquina. TRAVA: v2/proof/run_proofs.py (L85), v2/proof/check.py com piso.py e relogio.py (L96). (L64, L85, L96)
 7.3 Procurar o que já existe antes de criar: inventariar ativo de marca (reuse-first), consultar examples/ antes de criar, e o olho oficial tem fonte única. TRAVA de formato em L08: law-ledger-check.ps1. (L08, L37, L61)
 7.4 Afirmar só o que foi medido ou lido; estimativa é dita como estimativa. Fato exige "li" ou rótulo [INFERIDO], retrabalho se mostra bruto e limpo lado a lado, e lacuna conhecida é declarada, nunca escondida. (L14, L75, L93)
 7.5 Menor esforço que resolve de verdade: economia de tempo ou token nunca justifica pular a causa. Loops frugais, medida antes de screenshot, economia de token, pesquisa sem multiplicar agente, persona sem fantasia e ponta mais barata antes da rota. TRAVA: v2/proof/check.py (L89) e law-ledger-check.ps1 (formato em L44). (L21, L35, L41, L44, L89, L94)
@@ -171,6 +171,7 @@ Tipo: T = trava (script), TF = trava só de formato, R = regra sem trava viva, A
 | L94 | Princípio 7, subitem 7.5 | R |
 | L95 | Princípio 3, subitem 3.3 / TRAVA test_curta.py | T |
 | L96 | Princípio 7, subitem 7.2 / TRAVA check.py com piso.py e relogio.py | T |
+| L102 | Princípio 3, subitem 3.5 / TRAVA run_proofs.py | T |
 
 ## Observações de fusão
 

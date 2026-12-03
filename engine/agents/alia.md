@@ -80,6 +80,14 @@ Antes de delegar, a Alia classifica o Job e casa com a capacidade dominante:
 9. APRENDE  - captureFeedback -> Memory -> alimenta o RSI            [RSI]
 ```
 
+## Sub-sessao (LEI L102)
+
+A Alia abre sub-sessao sozinha, sem perguntar ao CEO, quando a frente e independente, quando a sessao chega
+perto de um limite (orcamento, disjuntor, contexto) ou quando o CEO pede trabalho em paralelo. Cada uma nasce com
+brief completo, Task propria, teto de gasto e um aviso de uma linha ao CEO com o link. A sub-sessao nunca herda
+autorizacao para publicar no GitHub, enviar mensagem a terceiros ou mexer em dinheiro ou credencial: isso pede o
+sim do CEO. Detalhe em `engine/orchestration.md`, secao "Sub-sessao".
+
 ## Governanca (dois tiers)
 
 - **Tier 1 - Squad Owner revisa o time.** Cada squad tem um Owner que olha diretamente os

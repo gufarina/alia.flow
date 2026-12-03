@@ -108,10 +108,11 @@ def agent(ator):
     return {"session_id": "sessao-5", "tool_name": "Agent", "_ator": ator}
 
 
-negados_a = [disp._subagent_cap_check(agent(A)) for _ in range(disp.SUBAGENT_CAP + 1)]
-check("ator A: o 21o Agent e negado", negados_a[-1] is not None and all(n is None for n in negados_a[:-1]))
-check("ator B (mesma sessao) tem o proprio contador: o 1o passa", disp._subagent_cap_check(agent(B)) is None)
-check("a principal tambem tem o dela", disp._subagent_cap_check(agent("principal")) is None)
+os.environ["ALIA_ORCAMENTO_SESSAO"] = "1000000000"  # so o disjuntor (100) esta em prova aqui, sem Stop as reservas somariam
+neg = [disp._subagent_cap_check({**agent(f"dev:a{i % 7}"), "session_id": "sessao-5b"}) for i in range(disp.DISJUNTOR_SUBAGENTES + 1)]
+check("atores diferentes somam no MESMO disjuntor da sessao: o 101o e negado", neg[-1] is not None and all(n is None for n in neg[:-1]))
+check("a principal da mesma sessao tambem e barrada (conta unica)", disp._subagent_cap_check({**agent("principal"), "session_id": "sessao-5b"}) is not None)
+check("outra sessao tem o proprio contador", disp._subagent_cap_check(agent("principal")) is None)
 
 print("FALHAS:" if FAILS else "OK: todas as provas da F2 passaram", FAILS if FAILS else "")
 sys.exit(1 if FAILS else 0)
