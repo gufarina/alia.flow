@@ -27,6 +27,10 @@ ACENTO_PARECER = "\n".join(f"{c}: PASS\nevidencia: ok" for c in
                            ("aderente-ddd", "frugal", "rastreavel", "simplicidade", "fundamentada"))
 
 
+FICHA_FIXTURE = ("# Ficha\n\n## Linguagem do dominio\nTermo.\n\n## Vetos\nNada.\n\n## Decisoes\nUma.\n\n"
+                 "## Ultimos erros\nNenhum.\n")
+
+
 def montar(work: str, mapa: str) -> dict:
     """Fixture: state com 2 Clients cadastrados + artefato + mapa de grafo em `mapa`."""
     os.makedirs(work, exist_ok=True)
@@ -35,6 +39,13 @@ def montar(work: str, mapa: str) -> dict:
         {"id": "other", "status": "active", "squad": {"gateway": "gw2", "specialists": ["x"]}, "projects": ["q"]}],
         "tasks": [{"id": "TASK-001", "client": "acme", "project": "Nome Antigo", "status": "done", "title": "legado"}]}
     json.dump(estado, open(os.path.join(work, "state.json"), "w", encoding="utf-8"))
+    for cid in ("acme", "other"):  # TASK-1192: dispatch de Client ativo exige ficha de nivel 1 valida
+        kd = os.path.join(work, "clients", cid, "squad", "knowledge")
+        os.makedirs(kd, exist_ok=True)
+        open(os.path.join(kd, "ficha-nivel1.md"), "w", encoding="utf-8").write(FICHA_FIXTURE)
+        os.makedirs(os.path.join(work, "clients", cid, "squad", "knowledge", "graphify-out"), exist_ok=True)
+        open(os.path.join(work, "clients", cid, "squad", "knowledge", "graphify-out", "GRAPH_REPORT.md"), "w").write("# God Nodes\n")
+        open(os.path.join(work, "clients", cid, "squad", "knowledge", "graphify-out", "graph.json"), "w").write('{"nodes": [{"id": "a"}]}')
     art = os.path.join(work, "artefato.md")
     open(art, "w", encoding="utf-8").write("entrega de prova da espinha\n")
     os.makedirs(os.path.join(mapa, "clients", "acme", "graphify-out"), exist_ok=True)
@@ -94,6 +105,9 @@ def cenario(nome: str, v2root: str, work: str) -> dict:
         return run("task", "dispatch", "--id", tid, "--specialist", "other-x", "--session", "s1")
     if nome == "sem_task":
         return run("task", "dispatch", "--specialist", "acme-gw", "--session", "sessao-sem-task")
+    if nome == "sem_ficha":
+        os.remove(os.path.join(work, "clients", "acme", "squad", "knowledge", "ficha-nivel1.md"))
+        return run("task", "dispatch", "--id", abre(), "--specialist", "acme-gw", "--session", "s1")
     if nome == "proj_duplicado":
         return run("project", "add", "--client", "acme", "--id", "p")
     if nome == "proj_invalido":
@@ -146,6 +160,7 @@ CENARIOS = {
     "coordenacao": ("alia_sem_coordenacao", "lib/espinha.py", 'if task.get("coordenacao") is not True:', "if False:"),
     "outro_client": ("specialist_de_outro_client", "lib/espinha.py", 'elif dono != task["client"]:', "elif False:"),
     "sem_task": ("dispatch_sem_task", "bin/alia.py", "    if not tid:", "    if False:"),
+    "sem_ficha": ("dispatch_sem_ficha", "lib/espinha.py", "elif _ficha_falhas(state_path, cliente):", "elif False:"),
     "proj_duplicado": ("projeto_ja_cadastrado", "lib/espinha.py", "if pid in projetos:", "if False:"),
     "proj_invalido": ("projeto_id_invalido", "lib/espinha.py", "if not pid or not ID_CANONICO.match(pid):", "if not pid:"),
     "gate_task": ("task_inexistente", "bin/alia.py", 'if not any(t.get("id") == a.task for t in espinha.carregar(state).get("tasks", [])):',
@@ -397,6 +412,28 @@ def principal() -> int:
     check("Claude: Grep depois da leitura (no transcript) passa", not nega(hook(dict(gp, transcript_path=tr))))
     check("Claude: ALIA_GRAPH_GATE_OFF=1 vira aviso (additionalContext), nao negacao",
           not nega(hook(dict(gp, session_id="sgrep2"), {"ALIA_GRAPH_GATE_OFF": "1"})))
+    # varredura pela linha de comando (Bash/PowerShell): mesmo gate, so busca/listagem RECURSIVA
+    bp = lambda cmd, sid="sbash", tool="Bash", **kw: dict({"hook_event_name": "PreToolUse", "tool_name": tool, "session_id": sid, "cwd": cli_arvore, "tool_input": {"command": cmd}}, **kw)
+    check("Claude Bash: `grep -r x clients/<id>` sem ler o mapa e NEGADO (grafo_nao_lido)", nega(hook(bp(f"grep -r x {cli_arvore}")), "grafo_nao_lido"))
+    check("Claude PowerShell: Get-ChildItem -Recurse e NEGADO", nega(hook(bp(f"Get-ChildItem -Recurse {cli_arvore}", "sps", "PowerShell")), "grafo_nao_lido"))
+    check("Claude Bash: `ls -R` e `find` sao varredura e NEGADOS", nega(hook(bp(f"ls -R {cli_arvore}", "sls"))) and nega(hook(bp(f"find {cli_arvore} -name x", "sfind"))))
+    check("Claude Bash: depois de ler o GRAPH_REPORT (no transcript) a varredura passa", not nega(hook(bp(f"grep -r x {cli_arvore}", transcript_path=tr))))
+    check("Claude Bash: `python script.py` e `cat um_arquivo` em clients/<id> NAO bloqueiam",
+          not nega(hook(bp(f"python {cli_arvore}/script.py", "sp1"))) and not nega(hook(bp(f"cat {cli_arvore}/a.md", "sp2")))
+          and not nega(hook(bp("git status", "sp3"))) and not nega(hook(bp(f"ls {cli_arvore}", "sp4"))) and not nega(hook(bp(f"grep x {cli_arvore}/a.md", "sp5"))))
+    check("Claude Bash: caminho de infra (node_modules, memory) NAO bloqueia",
+          not nega(hook(bp(f"grep -r x {cli_arvore}/node_modules", "sin1"))) and not nega(hook(bp(f"grep -r x {mapa}/memory", "sin2"))))
+    check("Claude Bash: ALIA_GRAPH_GATE_OFF=1 desliga so o bloqueio", not nega(hook(bp(f"grep -r x {cli_arvore}", "soff"), {"ALIA_GRAPH_GATE_OFF": "1"})))
+    src_mut = src_dispatch.replace("_g = _espinha_grafo(event)", "_g = None")
+    mut = os.path.join(V2, "hooks", "_mutante_dispatch.py")
+    try:
+        open(mut, "w", encoding="utf-8").write(src_mut)
+        pm = subprocess.run([sys.executable, mut], input=json.dumps(bp(f"grep -r x {cli_arvore}", "smut")).encode("utf-8"), stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        check("MUTANTE (ramo Bash removido): a varredura passa, entao a prova acima REPROVA o mutante",
+              src_mut != src_dispatch and b'"deny"' not in pm.stdout, pm.stdout.decode("utf-8", "replace")[:100])
+    finally:
+        if os.path.exists(mut):
+            os.remove(mut)
     out = hook({"hook_event_name": "SessionStart", "source": "startup", "session_id": "ss1"})
     check("Claude: SessionStart startup chama `alia open`, grava session_opened e, em dia, fica em SILENCIO",
           "[ESPINHA]" not in json.dumps(out) and any(e.get("event") == "session_opened" and e.get("session_id") == "ss1" for e in eventos()), str(out)[:160])

@@ -1,0 +1,11 @@
+{
+  "versao": 1,
+  "skills": [
+    {
+      "nome": "alia",
+      "sha256": "35998bc9ddc8defbaf5184ca993963f2dbfb6425d8bbc5b2ca7b06438434d0fc",
+      "estado": "ativa",
+      "data": "2026-12-01"
+    }
+  ]
+}

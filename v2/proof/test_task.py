@@ -290,49 +290,58 @@ def _estudio_recibo(indexador_ok: bool = True, mapa_dias: float = 0.0) -> tuple[
 sys.path.insert(0, os.path.join(V2, "lib"))
 import frescor as _frescor_t  # noqa: E402
 
+# TASK-1209 (tempo): os 5 fechamentos + o recibo abaixo sao estudios independentes e cada um paga um powershell
+# (kb-index); montam-se todos aqui, sobem juntos e os checks seguem na mesma ordem e com o mesmo texto.
+from concurrent.futures import ThreadPoolExecutor as _RecPool  # noqa: E402
+_fechar = ("close", "--id", "TASK-001", "--artifact", ARTIFACT_OK, "--veredito", "PASS")
 _r1, _s1, _l1 = _estudio_recibo(mapa_dias=30)
-out, rc = run_task("--state", _s1, "close", "--id", "TASK-001", "--artifact", ARTIFACT_OK, "--veredito", "PASS", "--ledger", _l1)
+_r1b, _s1b, _l1b = _estudio_recibo()
+_r2, _s2, _l2 = _estudio_recibo(indexador_ok=False)
+_r4, _s4, _l4 = _estudio_recibo(indexador_ok=False)
+_fora = _sandbox_tempdir("alia-v2-test-recibo-fora-")
+_s4_fora = os.path.join(_fora, "state.json")
+shutil.copyfile(_s4, _s4_fora)
+_vazio = _sandbox_tempdir("alia-v2-test-recibo-vazio-")
+os.makedirs(os.path.join(_vazio, "clients"))
+_r5, _s5, _l5 = _estudio_recibo()
+_r6, _s6, _l6 = _estudio_recibo()
+_know6 = os.path.join(_r6, "clients", "acme", "squad", "knowledge")
+os.remove(os.path.join(_know6, "edges.json"))
+with _RecPool(6) as _rp:
+    _f1 = _rp.submit(run_task, "--state", _s1, *_fechar, "--ledger", _l1)
+    _f1b = _rp.submit(run_task, "--state", _s1b, *_fechar, "--ledger", _l1b)
+    _f2 = _rp.submit(run_task, "--state", _s2, *_fechar, "--ledger", _l2)
+    _f4 = _rp.submit(run_task, "--state", _s4_fora, *_fechar, "--ledger", _l4, "--studio-root", _r4)
+    _f5 = _rp.submit(run_task, "--state", _s5, *_fechar, "--ledger", _l5, "--studio-root", _vazio)
+    _f6 = _rp.submit(_frescor_t.recibo_de_fechamento, _r6, "acme")
+out, rc = _f1.result()
 _marca1 = os.path.join(_r1, "clients", "acme", "squad", "knowledge", "graphify-out", "refazer.json")
 check("close PASS com mapa velho RECUSA (trava unica), marca o mapa e diz o como (NEGATIVO)",
       out.get("ok") is False and "recibo" in str(out.get("error", "")) and "mapa de documentos" in str(out.get("falta"))
       and "/graphify clients/acme/squad/knowledge" in str(out.get("como_resolver")) and os.path.isfile(_marca1), str(out)[:300])
 
-_r1b, _s1b, _l1b = _estudio_recibo()
-out, rc = run_task("--state", _s1b, "close", "--id", "TASK-001", "--artifact", ARTIFACT_OK, "--veredito", "PASS", "--ledger", _l1b)
+out, rc = _f1b.result()
 check("close PASS com o Client em dia FECHA e grava recibo_conhecimento com indice refeito e mapa em dia",
       out.get("ok") is True
       and ((out.get("task") or {}).get("recibo_conhecimento") or {}).get("indice_refeito") is True
       and ((out.get("task") or {}).get("recibo_conhecimento") or {}).get("mapa_marcado", {}).get("mapa") == "EM_DIA", str(out)[:300])
 
-_r2, _s2, _l2 = _estudio_recibo(indexador_ok=False)
-out, rc = run_task("--state", _s2, "close", "--id", "TASK-001", "--artifact", ARTIFACT_OK, "--veredito", "PASS", "--ledger", _l2)
+out, rc = _f2.result()
 check("close PASS com indice que nao pode ser refeito e recusado (NEGATIVO)",
       out.get("ok") is False and "recibo" in str(out.get("error", "")) and "indice" in str(out.get("falta")), str(out)[:300])
 
 # --state fora do estudio + --studio-root apontando o estudio cujo indice falha: recusa
-_r4, _s4, _l4 = _estudio_recibo(indexador_ok=False)
-_fora = _sandbox_tempdir("alia-v2-test-recibo-fora-")
-_s4_fora = os.path.join(_fora, "state.json")
-shutil.copyfile(_s4, _s4_fora)
-out, rc = run_task("--state", _s4_fora, "close", "--id", "TASK-001", "--artifact", ARTIFACT_OK, "--veredito", "PASS",
-                   "--ledger", _l4, "--studio-root", _r4)
+out, rc = _f4.result()
 check("close com --state fora do estudio e --studio-root no estudio de indice que falha e recusado",
       out.get("ok") is False and "recibo" in str(out.get("error", "")), str(out)[:300])
 
 # Client sem pasta na raiz: fecha, mas o recibo grava SEM_PASTA (auditavel)
-_vazio = _sandbox_tempdir("alia-v2-test-recibo-vazio-")
-os.makedirs(os.path.join(_vazio, "clients"))
-_r5, _s5, _l5 = _estudio_recibo()
-out, rc = run_task("--state", _s5, "close", "--id", "TASK-001", "--artifact", ARTIFACT_OK, "--veredito", "PASS",
-                   "--ledger", _l5, "--studio-root", _vazio)
+out, rc = _f5.result()
 check("close de Client sem pasta na raiz fecha e grava recibo SEM_PASTA (auditavel)",
       out.get("ok") is True and (out.get("task") or {}).get("recibo_conhecimento", {}).get("veredito") == "SEM_PASTA", str(out)[:300])
 
 # Client com segundo cerebro mas sem indice estrutural: o fechamento REFAZ o indice
-_r6, _s6, _l6 = _estudio_recibo()
-_know6 = os.path.join(_r6, "clients", "acme", "squad", "knowledge")
-os.remove(os.path.join(_know6, "edges.json"))
-_rec6 = _frescor_t.recibo_de_fechamento(_r6, "acme")
+_rec6 = _f6.result()
 check("recibo de Client com squad/knowledge sem indice refaz o indice (edges.json volta)",
       _rec6.get("ok") is True and os.path.isfile(os.path.join(_know6, "edges.json")), str(_rec6))
 

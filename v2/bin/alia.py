@@ -13,6 +13,7 @@ implementacao de open/close que esta CLI reaproveita (uma so regra, nao duas).
   alia task phase --id T --para FASE [--atalho] [--estrito]   avanca a fase do loop (recibo do ledger)
   alia task validate --id T --criterios JSON [--estrito]       VALIDATE: veredito por criterio, por ator != executor
   alia task close --id T --artifact A --veredito PASS|FAIL|CONCERN
+  alia licao marcar --task T --estado errada|velha   (close aceita --skill NOME e --parar TEXTO)
   alia task curta --client C --project P --arquivo A (--depois-de LINHA | --troca TRECHO) --texto-arquivo T --motivo M --licao L [--session ID]
                                                                faixa curta (L95): mudanca pequena de TEXTO, veredito mecanico
   alia task retire --id T --motivo superada|abandonada [--nota TXT]
@@ -93,6 +94,8 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--root-cause", dest="root_cause", default="")
     s.add_argument("--criterio-reprovado", dest="criterio_reprovado", default="")
     s.add_argument("--licao", default="")
+    s.add_argument("--skill", default="")
+    s.add_argument("--parar", default="")
     s.add_argument("--studio-root", dest="studio_root", default="")
     s = t.add_parser("curta")
     s.add_argument("--client", required=True)
@@ -117,6 +120,10 @@ def _parser() -> argparse.ArgumentParser:
     g.add_argument("--task", required=True)
     g.add_argument("--parecer", required=True)
     g.add_argument("--session", default="")
+
+    lc = sub.add_parser("licao").add_subparsers(dest="acao", required=True, parser_class=_Parser).add_parser("marcar")
+    lc.add_argument("--task", required=True)
+    lc.add_argument("--estado", required=True, choices=("errada", "velha"))
 
     gr = sub.add_parser("graph").add_subparsers(dest="acao", required=True, parser_class=_Parser)
     s = gr.add_parser("check")
@@ -153,6 +160,15 @@ def _executar(a: argparse.Namespace) -> dict:
         return espinha.open_session(state, ledger, led, a.session, a.client)
     if a.grupo == "project":
         return espinha.project_add(state, a.client, a.id, a.das_tasks)
+    if a.grupo == "licao":
+        import licao_destino
+        cli = next((t.get("client") for t in espinha.carregar(state).get("tasks", []) if t.get("id") == a.task), None)
+        if not cli:
+            raise espinha.Recusa("task_inexistente", "licao marcar: Task nao encontrada ou sem Client", id_recebido=a.task)
+        r = licao_destino.marcar(paths.studio_root(), cli, a.task, a.estado)
+        if not r.get("ok"):
+            raise espinha.Recusa("licao_inexistente", r["error"], task=a.task)
+        return r
     if a.grupo == "gate":
         if not any(t.get("id") == a.task for t in espinha.carregar(state).get("tasks", [])):
             raise espinha.Recusa("task_inexistente", "gate record: Task nao encontrada", id_recebido=a.task)
@@ -178,7 +194,7 @@ def _executar(a: argparse.Namespace) -> dict:
     if a.acao == "close":
         return _task_cli(task_cli.cmd_close, state, id=a.id, artifact=a.artifact, veredito=a.veredito,
                          root_cause=a.root_cause, criterio_reprovado=a.criterio_reprovado, ledger=led,
-                         studio_root=a.studio_root, licao=a.licao)
+                         studio_root=a.studio_root, licao=a.licao, skill=a.skill, parar=a.parar)
     if a.acao == "phase":
         return _task_cli(task_cli.cmd_phase, state, id=a.id, para=a.para, atalho=a.atalho, estrito=a.estrito, ledger=led,
                          criterios=a.criterios, teto_tokens=a.teto_tokens)

@@ -1,0 +1,7 @@
+{
+  "estado": "DESLIGADA",
+  "motivo": "sombras 0<100; acerto 55.0%<85%; piso IC95 42.5%<75%; piloto E11 nao aprovou",
+  "data": "2026-12-01",
+  "ultimo_acerto": null,
+  "piloto_e11": "reprovou"
+}

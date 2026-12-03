@@ -46,6 +46,7 @@ import espinha  # noqa: E402  (v2/lib/espinha.py - trava, gravar atomico, Recusa
 import trava  # noqa: E402  (v2/lib/trava.py - sidecar da Task que o gancho le)
 import pacote  # noqa: E402  (v2/lib/pacote.py - codePath do Client)
 import paths  # noqa: E402  (v2/lib/paths.py - resolvedor unico de ledger/Task corrente)
+import licao_destino  # noqa: E402  (v2/lib/licao_destino.py - TASK-1193, destino da licao)
 import licoes  # noqa: E402  (v2/lib/licoes.py - F5, licoes por Client)
 import task_model  # noqa: E402  (v2/lib/task_model.py - a entidade Task)
 import slice as slice_mod  # noqa: E402  (v2/flow/slice.py - fatiar tarefa grande, TASK-812 B)
@@ -322,7 +323,12 @@ def _close(args: argparse.Namespace) -> dict:
     _espelhar(ledger_path, task_fechada)
     _licao_para_rsi(_raiz_do_recibo(args), task_fechada)
     criadas = licoes.registrar(ledger_path, task_fechada, events)  # F5: o REPORT fecha o loop
-    return _ok(task=task_fechada, licoes_registradas=[l["id"] for l in criadas], custo_somado_do_ledger=cost,
+    try:  # TASK-1193: a licao tem destino (skill ou ficha do Client); falha aqui nunca desfaz o fechamento
+        destino = licao_destino.gravar(_raiz_do_recibo(args), task_fechada, task_fechada.get("licao") or "",
+                                       getattr(args, "skill", "") or "", getattr(args, "parar", "") or "")
+    except OSError as e:
+        destino = {"destino": "erro", "motivo": str(e)}
+    return _ok(task=task_fechada, licao_destino=destino, licoes_registradas=[l["id"] for l in criadas], custo_somado_do_ledger=cost,
                **({"produto": linha_produto} if linha_produto else {}))
 
 
@@ -357,7 +363,8 @@ def _espelhar(ledger_path: str, task: dict) -> None:
             except (OSError, json.JSONDecodeError):
                 d = {}
             d[task.get("id")] = {"fase": task.get("fase"), "aberta": task.get("status") in ("open", "review"),
-                                 "client": cli, "codepath": cp, "teto_tokens": task.get("teto_tokens")}
+                                 "client": cli, "codepath": cp, "teto_tokens": task.get("teto_tokens"),
+                                 "title": str(task.get("title") or "")[:300]}
             trava.gravar_atomico(p, json.dumps(d))
     except Exception:
         pass
@@ -514,6 +521,8 @@ def build_parser() -> argparse.ArgumentParser:
                           help="criterio do gate que reprovou (exigido quando veredito != PASS)")
     p_close.add_argument("--licao", default="",
                           help="o que aprender com o erro OU o acerto desta Task (15 a 400 caracteres; alimenta o RSI)")
+    p_close.add_argument("--skill", default="", help="manda a licao para .claude/skills/<nome>/LICOES.md (sem a flag: ficha do Client)")
+    p_close.add_argument("--parar", default="", help="o que parar de fazer (vai na linha da ficha)")
     p_close.add_argument("--ledger", default="")
     p_close.add_argument("--studio-root", dest="studio_root", default="",
                          help="raiz do estudio para o recibo de conhecimento (padrao: pasta do --state se tiver clients/, senao a raiz do estudio da sessao)")

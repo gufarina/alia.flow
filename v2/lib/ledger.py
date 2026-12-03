@@ -14,13 +14,26 @@ SCHEMA_VERSION = 1
 # Sidecars do ledger: UM lugar so (2.1.12). Arquivo `<ledger>.<nome>.json` ao lado do activity.jsonl.
 # Sidecar novo = acrescentar o nome aqui; o portao de layout e o smoke do estudio aceitam por este padrao.
 LEDGER_NOME = "activity.jsonl"
-SIDECARS = ("idx", "grafo", "subagentes", "custo", "recibos", "tarefas", "licoes")
+SIDECARS = ("idx", "grafo", "subagentes", "custo", "recibos", "tarefas", "licoes", "amostra")
+# Sidecars que sao PASTA: `<ledger>.<nome>/` (pacotes do P1). Mesma lista unica, lida pelo portao de layout.
+SIDECARS_PASTA = ("pacotes",)
 
 
 def sidecar_path(path: str, nome: str) -> str:
     if nome not in SIDECARS:
         raise ValueError(f"sidecar do ledger nao declarado: {nome}")
     return f"{path}.{nome}.json"
+
+
+def sidecar_dir(path: str, nome: str) -> str:
+    if nome not in SIDECARS_PASTA:
+        raise ValueError(f"sidecar-pasta do ledger nao declarado: {nome}")
+    return f"{path}.{nome}"
+
+
+def e_sidecar_pasta(pasta: str) -> bool:
+    """True se o NOME de pasta e um sidecar-pasta declarado do ledger (`activity.jsonl.<nome>`)."""
+    return any(pasta == f"{LEDGER_NOME}.{n}" for n in SIDECARS_PASTA)
 
 
 def e_sidecar(arquivo: str) -> bool:
@@ -111,7 +124,9 @@ def _apply_event_to_index(idx: dict, event: dict) -> None:
     load+apply+save) e por _rebuild_index (N eventos, um load/save so no fim). Antes desta
     separacao, _rebuild_index chamava a versao com I/O por evento - com 50 mil linhas isso
     era 50 mil leituras+escritas do idx.json (achado do CEO/prova de performance, 2.0.1)."""
-    if event.get("event") == "post_agent" and event.get("agent_id"):
+    # E18: so marca "custo gravado" quando o post_agent TRAZ custo. O async_launched/pending_background
+    # (sem usage) marcava o agente e o SubagentStop nunca gravava o custo real (todo custo se perdia).
+    if event.get("event") == "post_agent" and event.get("agent_id") and (event.get("usage") or event.get("tokens_total")):
         idx["agent_ids"].add(event["agent_id"])
     session_id = chave_ator(event.get("session_id"), event.get("ator"))
     agent_type = event.get("agent_type")

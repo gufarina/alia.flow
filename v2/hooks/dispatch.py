@@ -152,6 +152,38 @@ def _recibo_delegate(event: dict) -> None:
         ledger.append_event(_ledger_path(), {"event": "delegacao_sem_pacote", **base, "scope": achado["escopo"]})
 
 
+def _skill_sombra(event: dict) -> str | None:
+    """E10 (TASK-1197), MODO SOMBRA: roda o escolhedor de skill (sem modelo) sobre o titulo/objetivo da Task e
+    grava `skill_sombra` no ledger. NAO injeta nada e NAO muda a delegacao; quem chama engole qualquer erro."""
+    import skill_escolha
+    ti = event.get("tool_input") or {}
+    tid = _infer_task_id(event)
+    esp = _tarefa_espelhada(tid) if tid else None
+    texto = (esp or {}).get("title") or (str(ti.get("description") or "") + " " + str(ti.get("prompt") or "")[:400])
+    if not str(texto).strip():
+        return
+    r = skill_escolha.escolher(str(texto))
+    ledger.append_event(_ledger_path(), {"event": "skill_sombra", "session_id": event.get("session_id"),
+                                         "task_id": tid, "client": (esp or {}).get("client"),
+                                         "tarefa": str(texto).strip()[:300],
+                                         "escolhida": r["skill"], "score": r["score"], "top3": r["top3"]})
+    return r["skill"]
+
+
+def _skill_injetar(out: dict, event: dict, skill: str | None) -> dict:
+    """E14: chave LIGADA = UMA linha com o nome da skill escolhida no prompt. DESLIGADA (ou sem skill): `out` intacto."""
+    import importlib.util
+    sp = importlib.util.spec_from_file_location("skill_chave", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "bin", "skill_chave.py"))
+    skill_chave = importlib.util.module_from_spec(sp)
+    sp.loader.exec_module(skill_chave)
+    if not skill or not skill_chave.ligada():
+        return out
+    ti = dict((out.get("hookSpecificOutput") or {}).get("updatedInput") or event.get("tool_input") or {})
+    linha = f"Skill sugerida: {skill}"
+    ti["prompt"] = (str(ti.get("prompt") or "") + "\n\n" + linha).strip()
+    return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow", "updatedInput": ti}}
+
+
 def _ator_do_evento(event: dict) -> str:
     """F2 (TASK-956): quem age, SO do payload do hook. `agent_id` (+ `agent_type`) = sub-agente; sem
     `agent_id` = sessao principal. Nunca le arquivo interno do host (transcript de sub-agente) para saber."""
@@ -1620,19 +1652,24 @@ def _espinha_grafo(event: dict) -> dict | None:
     tool_input = event.get("tool_input") or {}
     if not event.get("session_id"):
         return None
-    import grafo_gate  # tardio: so o Grep|Glob paga
-    alvo = grafo_gate.alvo_da_varredura(str(tool_input.get("path") or ""), str(tool_input.get("pattern") or "") if event.get("tool_name") == "Glob" else "")
-    codigo, res = _alia(["graph", "check", "--session", str(event["session_id"]), "--tool", str(event.get("tool_name")),
-                         "--path", alvo, "--cwd", str(event.get("cwd") or ""),
-                         "--host", "claude",
-                         # o transcript e o da sessao PRINCIPAL; de sub-agente a trava nunca le (F2)
-                         "--transcript", "" if event.get("agent_id") else str(event.get("transcript_path") or "")])
-    negacao = _negacao_da_espinha(codigo, res, str(event["session_id"]))
-    if negacao:
-        return negacao
-    if res.get("aviso"):
-        return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": res["aviso"]}}
-    return None
+    import grafo_gate  # tardio: so o Grep|Glob|varredura de shell paga
+    if event.get("tool_name") in ("Bash", "PowerShell"):  # varredura recursiva pela linha de comando
+        alvos = grafo_gate.alvos_varredura_shell(str(tool_input.get("command") or ""), str(event.get("cwd") or ""))
+    else:
+        alvos = [grafo_gate.alvo_da_varredura(str(tool_input.get("path") or ""), str(tool_input.get("pattern") or "") if event.get("tool_name") == "Glob" else "")]
+    aviso = None
+    for alvo in alvos:
+        codigo, res = _alia(["graph", "check", "--session", str(event["session_id"]), "--tool", str(event.get("tool_name")),
+                             "--path", alvo, "--cwd", str(event.get("cwd") or ""),
+                             "--host", "claude",
+                             # o transcript e o da sessao PRINCIPAL; de sub-agente a trava nunca le (F2)
+                             "--transcript", "" if event.get("agent_id") else str(event.get("transcript_path") or "")])
+        negacao = _negacao_da_espinha(codigo, res, str(event["session_id"]))
+        if negacao:
+            return negacao
+        if res.get("aviso") and not aviso:
+            aviso = {"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": res["aviso"]}}
+    return aviso
 
 
 def _espinha_abre_sessao(event: dict) -> str:
@@ -1681,6 +1718,11 @@ def main() -> int:
         tool_name = event.get("tool_name")
 
         if hook == "PreToolUse":
+            try:  # medida do grafo (so mede, nunca decide; o bloqueio tem interruptor proprio)
+                import grafo_gate
+                grafo_gate.medir(event)
+            except Exception:  # sombra: a medida nunca derruba o PreToolUse
+                pass
             if tool_name in ("Agent", "Task"):
                 _negado_teto = _subagent_cap_check(event)
                 if _negado_teto:
@@ -1695,7 +1737,17 @@ def main() -> int:
                     _recibo_delegate(event)
                 except Exception:  # sombra: o recibo nunca derruba a delegacao
                     pass
-                _write_stdout(handle_pretooluse_pulso_inject(event))
+                _sk = None
+                try:
+                    _sk = _skill_sombra(event)
+                except Exception:  # sombra E10: falha calada, nada muda na delegacao
+                    pass
+                _out_pre = handle_pretooluse_pulso_inject(event)
+                try:
+                    _out_pre = _skill_injetar(_out_pre, event, _sk)
+                except Exception:  # E14: a chave nunca derruba a delegacao
+                    pass
+                _write_stdout(_out_pre)
                 return 0
             if tool_name in ("Grep", "Glob"):
                 _write_stdout(_espinha_grafo(event) or _no_decision())
@@ -1709,6 +1761,15 @@ def main() -> int:
                         str(event.get("cwd") or ""), _ledger_path())
                     if _porta:
                         _out = _deny(_porta)
+                if tool_name in ("Bash", "PowerShell") and (
+                        (_out.get("hookSpecificOutput") or {}).get("permissionDecision") != "deny"):
+                    try:  # varredura recursiva pela linha de comando: o mesmo gate do Grep/Glob
+                        _g = _espinha_grafo(event)
+                    except Exception:  # fronteira: a trava nunca derruba o hook
+                        _g = None
+                    if _g and (_g.get("hookSpecificOutput", {}).get("permissionDecision") == "deny"
+                               or not _out.get("hookSpecificOutput")):
+                        _out = _g
                 _write_stdout(_out)
                 return 0
             _write_stdout(_no_decision())

@@ -18,6 +18,26 @@ testado na instancia viva (a instancia aplicada) antes de fechar. Um update = um
 reversivel. Fluxo: alterar engine -> bump VERSION -> entrada no CHANGELOG -> smoke-test-studio
 ALL GREEN -> tag.
 
+## [2.4.0] - 2026-12-01
+
+A 2.4.0 traz 15 mudanças:
+
+- A Alia agora procura a skill certa antes de cada tarefa e registra qual escolheria e por quê. A escolha começa em modo sombra (só observa e mede, sem mostrar nada na tarefa), e a chave de ligar a oferta continua DESLIGADA: só liga quando acerto e segurança passam das metas medidas.
+- Toda skill nova passa por uma varredura de segurança antes de entrar, e o que muda numa skill já instalada é detectado por trava de conteúdo.
+- Quando o mesmo tipo de tarefa aparece 3 vezes no dia sem skill, a Alia rascunha uma. Ativar a skill nova exige outra mão (prova e dono), nunca a própria autora.
+- Cada erro vira lição com destino certo (regra, skill ou ficha do Client), em vez de ficar solta no registro. Lição que se repete passa a ser contada, com corte ajustável.
+- A ficha de cada Client ganhou um primeiro nível que entra em toda tarefa, e o especialista nasce com piso de contexto do Client.
+- Rotinas agendadas com custo medido por rotina, e a ficha é reescrita toda sexta com aprovação só da diferença.
+- Todos os especialistas gerados passam a carregar as mesmas regras comuns, e a geração reprova quando alguma falta.
+- O custo de especialista rodando em segundo plano agora é medido e gravado no registro.
+- O mapa do projeto passa a ser exigido também quando a varredura é feita por Bash ou PowerShell, não só pelas ferramentas de busca.
+- A rotina da chave de escolha automática ganhou uma amostra medida, para decidir com dado e não com palpite.
+- A detecção de qual agente está rodando (incluindo o OpenCode) ficou mais firme.
+- A skill principal ganhou um arquivo de gatilhos próprio, mantido em sincronia.
+- O produto leva só o registro das skills que ele mesmo entrega, gerado por script; a atualização nunca sobrescreve o registro de skills da instância.
+- A prova ficou maior e passou a montar o próprio cenário, sem depender do que já existe na máquina; cada trava foi vista falhando ao quebrar a regra de propósito. Limite declarado: a prova de tempo total oscila no limite quando a máquina está carregada, e a 2.4.0 não foi testada no Codex.
+- O tempo total da prova deixou de reprovar e passou a ser só anotado (linha [MEDIDO], com [ATENCAO] acima do limite); as travas de latência do hook, do Stop e do relógio isolado continuam reprovando.
+
 ## [2.3.0] - 2026-11-29
 
 Prontidão do produto medida pelo motor (TASK-1144, TASK-1148). Medido: o nível de maturidade de um Client de software era digitado à mão num `.md`, e nada barrava um deploy de Production nem uma resposta "pode lançar" sem medição. Nesta versão o motor mede o produto, não só a Task. Tudo aditivo (MINOR): nenhum termo do glossário foi redefinido ou removido.
@@ -32,6 +52,7 @@ Prontidão do produto medida pelo motor (TASK-1144, TASK-1148). Medido: o nível
 - Dono e abertura: a ponte (`v2/squad/bridge.ps1`) não gera Client com `docs/maturidade.json` sem `dono_prontidao` ou com dono inexistente; o IDENTIFICA declara o dono; a abertura da sessão mostra o aviso `[PRODUTO COM BLOQUEIO]`; o fechamento de Task de Client recusa PASS com exit 2 ou 3 do medidor.
 - Piloto: um Client de software real ganhou o registro de 22 partes; o medidor o reprova com os bloqueios reais (nível 0 de 4). Nada foi implantado nem publicado.
 - Challenge Round (executa, revisa e desafia por mãos diferentes): 6 correções numa volta única (aceite verificado por evento no ledger, transcripts protegidos, parser do portão e máscara de token, CLI renomeado de `maturidade.py` para `prontidao.py` sem remendo de `sys.modules`, import tardio no portão, redação das leis L98 a L101).
+- Catraca de pastas: `pulso.json` entrou em `perfis.estudio.raiz_arquivos` do `v2/lib/layout-manifesto.json`. O motor grava esse arquivo ao lado do `state.json` por desenho (`v2/lib/paths.py`), e a catraca o acusava como item novo na raiz do estúdio.
 - Prova: `python v2/proof/check.py` com os testes novos de medidor, portão, aceite, claims, guard e ponte; cada trava vista falhando ao quebrar a regra de propósito. Furos declarados: driver real de banco não exercitado contra banco vivo; paráfrase fora da lista do guard passa; a promessa da página pública só é pega pelo bloco de jornada.
 
 ## [2.2.4] - 2026-11-25

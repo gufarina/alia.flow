@@ -30,6 +30,10 @@ if (-not (Test-Path -LiteralPath $sourcePath)) {
     Write-Error "fonte nao encontrada: $sourcePath"
     exit 1
 }
+if (-not (Test-Path -LiteralPath (Join-Path $root 'skills\alia\gatilho.json'))) {
+    Write-Error "fonte nao encontrada: skills\alia\gatilho.json"
+    exit 1
+}
 
 $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 $raw = [System.IO.File]::ReadAllText($sourcePath, $utf8NoBom)
@@ -63,6 +67,8 @@ $commandFrontmatter = @(
 $targets = @(
     @{ Path = (Join-Path $root '.claude\skills\alia\SKILL.md'); Content = $skillFrontmatter + $body },
     @{ Path = (Join-Path $root '.agents\skills\alia\SKILL.md'); Content = $skillFrontmatter + $body },
+    # gatilho.json (E9: toda skill instalada tem) mora na fonte skills\alia\ e so e copiado, nunca editado na copia
+    @{ Path = (Join-Path $root '.claude\skills\alia\gatilho.json'); Content = ([System.IO.File]::ReadAllText((Join-Path $root 'skills\alia\gatilho.json'), $utf8NoBom) -replace "`r`n", "`n") },
     @{ Path = (Join-Path $root '.opencode\commands\alia.md');   Content = $commandFrontmatter + $body }
 )
 

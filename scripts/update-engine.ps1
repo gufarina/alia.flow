@@ -201,7 +201,7 @@ foreach ($d in $engineDirs) {
   $dst = Join-Path $root $d
   # rsi/_archive e rsi/_candidates sao ESTADO LOCAL DA INSTANCIA (lineage de RSI desta
   # instalacao), nao motor - nunca propagados nem apagados pelo espelho (ver engine/rsi/rsi.md).
-  $excl = if ($d -eq "engine") { @("rsi\_archive","rsi\_candidates") } elseif ($d -eq "v2") { @("proof\__pycache__","proof\_sandbox","proof\_sandbox2","proof\_sandbox_check","proof\_sandbox_task") } else { @() }
+  $excl = if ($d -eq "engine") { @("rsi\_archive","rsi\_candidates") } elseif ($d -eq "v2") { @("lib\skills.lock.json","proof\__pycache__","proof\_sandbox","proof\_sandbox2","proof\_sandbox_check","proof\_sandbox_task") } else { @() }
   $diff = Get-MirrorDiff $src $dst $excl
   $n = $diff.New.Count; $c = $diff.Changed.Count; $r = $diff.Removed.Count
   Write-Host ("    [motor]   " + $d + "\ (espelho diff-only): " + $n + " NOVO, " + $c + " ALTERADO, " + $r + $(if ($Prune) { " REMOVIDO" } else { " ORFAO (mantidos; -Prune remove)" }))
@@ -239,6 +239,15 @@ foreach ($d in $engineDirs) {
       if (@(Get-ChildItem -LiteralPath $dir.FullName -Force).Count -eq 0) { Remove-Item -LiteralPath $dir.FullName -Force }
     }
   }
+}
+# Lock de skills: o do produto so tem as skills que ele entrega; o da instancia tem tambem as de oficio dela.
+# O espelho acima NUNCA toca em v2\lib\skills.lock.json; aqui so as entradas do produto entram no da instancia.
+$lockProd = Join-Path $lab "v2\lib\skills.lock.json"
+if ((-not $Check) -and (Test-Path -LiteralPath $lockProd)) {
+  $lockInst = Join-Path $root "v2\lib\skills.lock.json"
+  if (Test-Path -LiteralPath $lockInst) { Backup-InstanceFile $bkp "v2" "lib\skills.lock.json" $lockInst }
+  & python (Join-Path $lab "v2\bin\skills_lock.py") --mesclar $lockProd --lock $lockInst
+  if ($LASTEXITCODE -ne 0) { Write-Host "[ERRO] nao consegui mesclar o lock de skills (o da instancia ficou como estava)."; exit 1 }
 }
 foreach ($d in $mergeDirs) {
   if ($SemMerge) { Write-Host ("    [merge]   " + $d + "\ PULADO (-SemMerge)"); continue }

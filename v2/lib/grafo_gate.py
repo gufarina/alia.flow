@@ -206,9 +206,16 @@ def _lido_no_transcript(transcript: str, mapa: str, escopo: str = "") -> bool:
                         fp = str(inp.get("file_path") or "")
                         if fp and _mesmo_arquivo(fp if os.path.isabs(fp) else os.path.join(cwd, fp), mapa):
                             return True
-                    elif it.get("name") == "Bash" and escopo:
-                        if _escopo_da_consulta(str(inp.get("command") or ""), cwd) == escopo:
+                    elif it.get("name") in ("Bash", "PowerShell") and escopo:
+                        cmd = str(inp.get("command") or "")
+                        if _escopo_da_consulta(cmd, cwd) == escopo:
                             return True
+                        if re.match(r"\s*(cat|type|head|tail|get-content|gc|bat|more|less)\b", cmd, re.I):
+                            for t in cmd.split()[1:]:  # cat do proprio mapa conta como leitura
+                                t = t.strip("'\"")
+                                if os.path.basename(_n(t)).lower() in RELATORIOS and _mesmo_arquivo(
+                                        t if os.path.isabs(t) else os.path.join(cwd, t), mapa):
+                                    return True
     except OSError:
         return False
     return False
@@ -220,6 +227,102 @@ def alvo_da_varredura(path: str, pattern: str = "") -> str:
         return path
     fixo = re.split(r"[*?\[{]", pattern, maxsplit=1)[0]
     return fixo if fixo.endswith(("/", "\\")) else os.path.dirname(fixo)
+
+
+# ---------------------------------------------------------------------------
+# VARREDURA PELA LINHA DE COMANDO (Bash/PowerShell): so busca/listagem RECURSIVA vira alvo do gate.
+# Rodar script, python, git, cat de um arquivo nunca entra. Devolve os caminhos-alvo (resolvidos contra o
+# cwd e contra `cd`), que seguem o MESMO checar() do Grep/Glob.
+# ---------------------------------------------------------------------------
+_SEP_SHELL = re.compile(r"&&|\|\||[;|&\n]")
+_REC_PADRAO = {"rg", "ag", "ack"}  # recursivos por padrao
+_GREP_FAM = {"grep", "egrep", "fgrep", "findstr"}
+_FLAG_COM_VALOR = {"-filter", "-include", "-exclude", "-depth", "-path", "-literalpath"}
+_FLAG_CURTA = re.compile(r"-[A-Za-z]+")
+
+
+def _nome_cmd(tok: str) -> str:
+    b = os.path.basename(tok.replace("\\", "/")).lower()
+    return b[:-4] if b.endswith(".exe") else b
+
+
+def _trecho_varredura(toks: list[str], primeiro: bool) -> str | None:
+    """Alvo ('' = diretorio atual) se o trecho e varredura recursiva; None se nao e."""
+    if toks and _nome_cmd(toks[0]) == "git":
+        i = next((k for k, t in enumerate(toks) if t == "grep"), None)
+        toks = ["rg"] + toks[i + 1:] if i is not None else []
+    if not toks:
+        return None
+    nome = _nome_cmd(toks[0])
+    args = [t.strip("'\"") for t in toks[1:]]
+    low = [a.lower() for a in args]
+    curtas = [a for a in args if _FLAG_CURTA.fullmatch(a)]
+    pos, pular = [], False
+    for a, l in zip(args, low):
+        if pular:
+            pular = False
+            continue
+        if l in _FLAG_COM_VALOR:
+            pular = True
+            continue
+        if a.startswith("-") or (nome in ("findstr", "dir") and re.fullmatch(r"/[a-zA-Z](:[a-zA-Z]+)?", a)):
+            continue
+        pos.append(a)
+    explicito = None  # valor de -Path / -LiteralPath
+    for k, l in enumerate(low):
+        if l in ("-path", "-literalpath") and k + 1 < len(args):
+            explicito = args[k + 1]
+    if nome in _REC_PADRAO:
+        if len(pos) < 2 and not primeiro:
+            return None  # `x | rg padrao` le stdin
+        return pos[1] if len(pos) > 1 else ""
+    if nome in _GREP_FAM:
+        rec = ("/s" in low) if nome == "findstr" else (
+            any(re.fullmatch(r"-[A-Za-z]*[rR][A-Za-z]*", f) for f in curtas) or "--recursive" in low)
+        return (pos[1] if len(pos) > 1 else "") if rec else None
+    if nome in ("select-string", "sls"):
+        alvo = explicito if explicito is not None else (pos[1] if len(pos) > 1 else None)
+        if alvo and re.search(r"[*?]", alvo):  # -Path dir\* : varredura do diretorio
+            return re.split(r"[*?]", alvo, maxsplit=1)[0].rstrip("/\\")
+        return None
+    if nome == "find":
+        return (pos[0] if pos else "") if primeiro else None  # `x | find "texto"` e o filtro do Windows
+    if nome in ("gci", "get-childitem", "dir", "ls"):
+        rec = ("--recursive" in low or "-recurse" in low or "-rec" in low
+               or (nome == "dir" and "/s" in low)
+               or (nome in ("gci", "get-childitem", "dir") and "-r" in low)
+               or (nome == "ls" and any(re.fullmatch(r"-[A-Za-z]*R[A-Za-z]*", f) for f in curtas)))
+        if not rec:
+            return None
+        return explicito if explicito is not None else (pos[0] if pos else "")
+    return None
+
+
+def alvos_varredura_shell(command: str, cwd: str = "") -> list[str]:
+    """Alvos das varreduras recursivas (grep -r, rg, find, ls -R, Get-ChildItem -Recurse, Select-String
+    -Path dir\\*, dir /s) de uma linha Bash/PowerShell. [] = nao e varredura (nunca bloqueia)."""
+    import shlex
+    cur, achados = cwd, []
+    for i, trecho in enumerate(_SEP_SHELL.split(command or "")):
+        try:
+            toks = shlex.split(trecho, posix=False)
+        except ValueError:
+            toks = trecho.split()
+        if not toks:
+            continue
+        if _nome_cmd(toks[0]) in ("cd", "set-location", "sl", "pushd") and len(toks) > 1:
+            d = toks[-1].strip("'\"")
+            cur = d if os.path.isabs(d) else os.path.join(cur or os.getcwd(), d)
+            continue
+        alvo = _trecho_varredura(toks, i == 0)
+        if alvo is None:
+            continue
+        if not alvo:
+            alvo = cur
+        elif not os.path.isabs(alvo) and cur:
+            alvo = os.path.join(cur, alvo)
+        achados.append(alvo)
+    return achados
 
 
 def _escopos_da_raiz() -> list[dict]:
@@ -309,3 +412,58 @@ def _checar_escopo(ledger_mod, session: str, tool: str, achado: dict, host: str,
     if furo:
         msg += f" [furo_identidade: o host {host} nao informa quem age; a trava avisa e nao bloqueia]"
     return {"ok": True, "acao": "avisa", "aviso": msg, "escopo": escopo, "mapa": achado["mapa"], "furo_identidade": bool(furo)}
+
+
+# ---------------------------------------------------------------------------
+# MEDIDA (so mede, nunca decide): 1 linha por leitura de mapa ou varredura em studio/graph-usage-log.jsonl,
+# o ledger que scripts/graph-usage.ps1 le (formato 1.x: ts/session/tool/kind/scope/match/path). Religada na
+# 2.x porque o sensor 1.x (graph-usage-sensor.ps1) foi desligado. Nunca grava comando nem conteudo.
+# ---------------------------------------------------------------------------
+_MAPA_ARQ = ("graph_report.md", "graph.json", "map.md")
+_SCAN_CMD = re.compile(r"(?:^|[\s|;&(])(rg|grep|egrep|findstr|find|select-string|sls|gci|get-childitem|dir|ls)\b", re.I)
+_CLIENT_RE = re.compile(r"clients/([^/\s\"']+)", re.I)
+
+
+def _log_de_uso() -> str:
+    return os.environ.get("ALIA_GRAPH_USAGE_LOG") or os.path.join(paths.studio_root(), "studio", "graph-usage-log.jsonl")
+
+
+def medir(event: dict) -> bool:
+    """Grava a linha de medida do evento PreToolUse (kind=map|scan). Devolve True se gravou."""
+    import time
+    tool = str(event.get("tool_name") or "")
+    ti = event.get("tool_input") or {}
+    sessao = str(event.get("session_id") or "")
+    if not sessao or tool not in ("Read", "Grep", "Glob", "Bash", "PowerShell"):
+        return False
+    alvo = str(ti.get("file_path") or ti.get("path") or "")
+    cmd = str(ti.get("command") or "")
+    texto = _n(alvo or cmd).lower()
+    if any(x in texto for x in ("/memory/", "/_backups/", "/.claude/", "/node_modules/", "scratchpad")):
+        return False
+    kind = match = ""
+    if tool == "Read":
+        if os.path.basename(_n(alvo)).lower() in _MAPA_ARQ:
+            kind, match = "map", os.path.basename(_n(alvo)).lower()
+    elif tool in ("Grep", "Glob"):
+        kind, match = ("map", "graphify-out") if "graphify-out" in texto else ("scan", tool.lower())
+    else:
+        if re.search(r"graph_report|graphify\s+(query|explain|path)|knowledge/map\.md", cmd, re.I):
+            kind, match = "map", "graph-report"
+        else:
+            m = _SCAN_CMD.search(cmd)
+            if m and alvos_varredura_shell(cmd, str(event.get("cwd") or "")):  # mesma definicao do gate
+                kind, match = "scan", m.group(1).lower()
+    if not kind:
+        return False
+    cwd = _n(str(event.get("cwd") or ""))
+    m = _CLIENT_RE.search(_n(alvo) or "") or _CLIENT_RE.search(_n(cmd)) or _CLIENT_RE.search(cwd)
+    escopo = "clients/" + m.group(1) if m else (os.path.basename(cwd.rstrip("/")) or "raiz")
+    row = {"ts": time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime()) + ".%03dZ" % (int(time.time() * 1000) % 1000),
+           "session": sessao, "tool": tool, "kind": kind, "scope": escopo, "match": match, "path": ""}
+    log = _log_de_uso()
+    os.makedirs(os.path.dirname(log), exist_ok=True)
+    with trava.trava(log):
+        with open(log, "a", encoding="utf-8", newline="\n") as fh:
+            fh.write(json.dumps(row, ensure_ascii=False, separators=(",", ":")) + "\n")
+    return True

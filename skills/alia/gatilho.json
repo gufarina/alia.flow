@@ -1,0 +1,12 @@
+{
+  "skill": "alia",
+  "deve": [
+    "Alia, onde voce esta?",
+    "Alia, se apresenta e diz em que agente esta rodando",
+    "alia?"
+  ],
+  "nao_deve": [
+    "Qual a capital da Franca?",
+    "Cria um componente de botao em React"
+  ]
+}

@@ -206,6 +206,22 @@ def _nome_curto(state: dict, specialist: str) -> list[str]:
     return achados
 
 
+def _ficha_falhas(state_path: str, cliente: dict) -> list[str]:
+    """Falhas da ficha de nivel 1 do Client ATIVO (reusa ficha_nivel1.problemas_ficha). Vazia = ok ou Client inativo."""
+    if cliente.get("status") != "active":
+        return []
+    aqui = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "bin")
+    if aqui not in sys.path:
+        sys.path.append(aqui)
+    import ficha_nivel1
+    p = os.path.join(os.path.dirname(os.path.abspath(state_path)), "clients", cliente["id"], "squad", "knowledge",
+                     "ficha-nivel1.md")
+    if not os.path.isfile(p):
+        return ["ficha-nivel1.md ausente"]
+    with open(p, encoding="utf-8") as f:
+        return ficha_nivel1.problemas_ficha(f.read())
+
+
 def _task_dispatch(state_path, ledger_mod, ledger_path, task_id, specialist, session) -> dict:
     state = carregar(state_path)
     task = next((t for t in state.get("tasks", []) if t.get("id") == task_id), None)
@@ -229,6 +245,12 @@ def _task_dispatch(state_path, ledger_mod, ledger_path, task_id, specialist, ses
     elif dono != task["client"]:
         raise Recusa("specialist_de_outro_client", "Specialist e do squad de outro Client", id=task_id,
                      specialist=specialist, client_da_task=task["client"], client_do_specialist=dono)
+    elif _ficha_falhas(state_path, cliente):
+        falhas = _ficha_falhas(state_path, cliente)
+        raise Recusa("dispatch_sem_ficha", f"Client {cliente['id']} sem ficha de nivel 1 valida ({'; '.join(falhas)}): "
+                     f"crie/corrija clients/{cliente['id']}/squad/knowledge/ficha-nivel1.md (4 secoes: Linguagem do dominio, "
+                     "Vetos, Decisoes, Ultimos erros; ate 4000 caracteres) e confira com `python v2/bin/ficha_nivel1.py --check`",
+                     id=task_id, client=cliente["id"], falhas=falhas)
     elif specialist == gateway:
         task["gateway_ack"] = {"by": specialist, "at": agora(), "session": session}
     elif not task.get("gateway_ack"):

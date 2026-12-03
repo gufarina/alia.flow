@@ -56,3 +56,11 @@ A profundidade de cada especialista vem do metodo de um mestre real (ver engine/
 
 > Onde uma ideia foi adaptada, adaptamos com respeito a fonte. Erros de atribuicao sao nossos - abra
 > uma issue e a gente corrige.
+
+## Lattice (importado 2026-12-02, TASK-1221)
+
+- **Lattice**, por **Rahul Garg** (github.com/techygarg/lattice), licenca MIT, Copyright (c) 2026
+  Rahul Garg. As skills `lt-*` em `skills/`, o conferente `lt-verifier`, o script
+  `scripts/lattice/run-verification.sh` e a documentacao em `docs/lattice/` (com a LICENSE
+  original) sao traducao e adaptacao a Alia do Lattice. Base nos padroes de colaboracao publicados
+  em martinfowler.com/articles/reduce-friction-ai/.

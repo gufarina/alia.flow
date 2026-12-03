@@ -134,7 +134,7 @@ def montar_trecho(mapa_path: str, area: str = "", teto_tokens: int = TETO_TOKENS
 
 
 def _dir() -> str:
-    return paths.ledger_path() + ".pacotes"
+    return ledger.sidecar_dir(paths.ledger_path(), "pacotes")
 
 
 def hash_de(pacote: dict) -> str:

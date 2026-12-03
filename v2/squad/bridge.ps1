@@ -102,44 +102,45 @@ if (Test-Path $mcpPath) {
 $ToolWhitelist = @('Read', 'Write', 'Edit', 'Grep', 'Glob', 'Bash', 'Task', 'WebFetch', 'WebSearch', 'NotebookEdit')
 
 # ---- bloco operacional, neutro de host (antes de agir, checklist, orcamento, contrato, autoridade, folha) ----
+$RegrasPath = Join-Path $PSScriptRoot 'regras-comuns.md'
+if (-not (Test-Path -LiteralPath $RegrasPath)) { Write-Error "falta a fonte unica das regras comuns: $RegrasPath"; exit 1 }
+$RegrasText = Get-Content -Path $RegrasPath -Raw -Encoding UTF8
+# bloco = a linha logo apos `<!-- bloco:NOME -->` em regras-comuns.md (emitida literal em cada agente)
+function Get-Bloco {
+    param([string]$Nome)
+    $m = [regex]::Match($RegrasText, "<!-- bloco:$([regex]::Escape($Nome)) -->\r?\n([^\r\n]+)")
+    if (-not $m.Success) { throw "regras-comuns.md sem bloco '$Nome'" }
+    return $m.Groups[1].Value.Trim()
+}
+
 function New-Operating {
     param($A, [bool]$NoTask)
     $l = New-Object System.Collections.ArrayList
-    [void]$l.Add('## Antes de agir (obrigatorio, nesta ordem)'); [void]$l.Add('')
-    $n = 1
+    [void]$l.Add('## Regras'); [void]$l.Add('')
     if ($A.IsMacro) {
-        [void]$l.Add("$n. Leia o brief que a Alia montou (Client, objetivo, arquivos). Voce nao carrega conhecimento de Client: nao afirme nada fora do brief e dos arquivos citados."); $n++
+        [void]$l.Add((Get-Bloco 'brief'))
     } else {
-        if ($A.EntryPointPath) { [void]$l.Add("$n. Leia $($A.EntryPointPath) (uma linha por doc). Nunca um doc inteiro sem achar a linha dele."); $n++ }
-        [void]$l.Add("$n. Ache a assinatura (titulo + primeiro paragrafo) antes de abrir o corpo."); $n++
-        [void]$l.Add("$n. Abra so a fatia (secao) que responde a pergunta."); $n++
-        if ($A.GroundingPath) { [void]$l.Add("$n. Antes de QUALQUER afirmacao sobre este Client, leia $($A.GroundingPath). Nao afirme por lembranca ou nome parecido."); $n++ }
-        [void]$l.Add("$n. Se existir graphify-out/GRAPH_REPORT.md, leia God Nodes antes de Grep/Glob cego.")
+        $fontes = @($A.GroundingPath, $A.EntryPointPath | Where-Object { $_ })
+        if ($fontes.Count -gt 0) { [void]$l.Add('Fontes: ' + ($fontes -join '; ')) }
+        [void]$l.Add((Get-Bloco 'le'))
     }
-    [void]$l.Add(''); [void]$l.Add('docs disponiveis (abra pelo indice):'); [void]$l.Add('')
-    if ($A.KnowledgeLines.Count -eq 0) { [void]$l.Add('- (nenhum knowledge declarado no yaml deste agente)') }
-    else { foreach ($k in $A.KnowledgeLines) { [void]$l.Add("- $k") } }
+    # docs: relativos a knowledge/; o GRAPH_REPORT ja e regra do bloco "le", nao entra na lista
+    $docs = @($A.KnowledgeLines | Where-Object { $_ -notmatch 'graphify-out/GRAPH_REPORT\.md$' } | ForEach-Object { $_ -replace '^clients/[^/]+/squad/knowledge/', '' })
+    if ($docs.Count -eq 0) { [void]$l.Add('Docs: (nenhum knowledge declarado no yaml deste agente)') }
+    else { [void]$l.Add('Docs (knowledge/): ' + ($docs -join ', ')) }
     if ($A.Checklist.Count -gt 0) {
         [void]$l.Add(''); [void]$l.Add('## Checklist (confira antes de entregar)'); [void]$l.Add('')
         foreach ($c in $A.Checklist) { [void]$l.Add("- [ ] $c") }
     }
-    if ($A.Camada -ne 'A') {
-        [void]$l.Add(''); [void]$l.Add('## Orcamento'); [void]$l.Add('')
-        [void]$l.Add("Maximo $($A.Budget) chamadas. Estourou, pare e entregue o que tem.")
-    }
     $tl = @($A.Tags -replace '[\[\]]', '' -split ',\s*' | ForEach-Object { '[' + $_.Trim() + ']' })
     $tagTxt = if ($tl.Count -gt 1) { (($tl[0..($tl.Count - 2)]) -join ', ') + ' ou ' + $tl[-1] } else { $tl -join '' }
-    [void]$l.Add(''); [void]$l.Add('## Contrato de saida'); [void]$l.Add('')
-    [void]$l.Add("Maximo $($A.MaxLines) linhas. Cada fato leva um rotulo: $tagTxt."); [void]$l.Add('Afirmacao sem marca nao entra.')
-    [void]$l.Add(''); [void]$l.Add('## Autoridade'); [void]$l.Add('')
-    [void]$l.Add("Decide sozinho: $($A.Decides)."); [void]$l.Add("Escala para: $($A.Escalates).")
+    [void]$l.Add('')
+    if ($A.Camada -ne 'A') { [void]$l.Add("Teto: $($A.Budget) chamadas, $($A.MaxLines) linhas; sem rotulo nao entra: $tagTxt.") }
+    else { [void]$l.Add("Teto: $($A.MaxLines) linhas; sem rotulo nao entra: $tagTxt.") }
+    if ($A.Decides -eq 'as decisoes dentro do dominio deste Specialist' -and $A.Escalates -eq 'o Gateway do squad, quando sai do dominio') { [void]$l.Add((Get-Bloco 'autoridade-padrao')) }
+    else { [void]$l.Add("Decide sozinho: $($A.Decides). Escala para: $($A.Escalates).") }
     if ($A.Camada -ne 'A') {
-        [void]$l.Add(''); [void]$l.Add('## Voce e folha'); [void]$l.Add('')
-        [void]$l.Add('Nao re-delegue e nao acione outro agente. Ao concluir, devolva Artifact (arquivo, path ou URL) e um resumo objetivo para quem acionou este agente.')
-        if (-not $NoTask) {
-            [void]$l.Add('')
-            [void]$l.Add('Voce pode acionar apenas o leitor em massa (Explore em Haiku, molde em skills/leitura-em-massa/SKILL.md), no maximo 3 vezes; qualquer outra delegacao e bloqueada pelo motor.')
-        }
+        [void]$l.Add((Get-Bloco $(if ($NoTask) { 'folha-sem-task' } else { 'folha' })))
     }
     return (($l -join "`n").TrimEnd())
 }
@@ -243,6 +244,21 @@ function New-NeutralAgent {
     } elseif ($tools -notcontains 'Task' -and -not $noTask) { $tools = @($tools) + @('Task') }
     if ($noTask) { $tools = @($tools | Where-Object { $_ -ne 'Task' }) }
 
+    # skills: (opcional) - cada nome tem de existir em .claude\skills, nao repetir e estar no lockfile (TASK-1196)
+    $skills = @(Get-ListValue $data 'skills')
+    if ($skills.Count -gt 0) {
+        $lockSkills = @()
+        $lockPath = Join-Path $RepoRootFull 'v2\lib\skills.lock.json'
+        if (Test-Path -LiteralPath $lockPath) { $lockSkills = @((Get-Content -Path $lockPath -Raw -Encoding UTF8 | ConvertFrom-Json).skills | ForEach-Object { $_.nome }) }
+        $vistas = @{}
+        foreach ($sk in $skills) {
+            if ($vistas.ContainsKey($sk)) { throw "skill '$sk' duplicada em 'skills:'" }
+            $vistas[$sk] = $true
+            if ($sk -notmatch '^[A-Za-z0-9][A-Za-z0-9._-]*$' -or -not (Test-Path -LiteralPath (Join-Path $RepoRootFull ".claude\skills\$sk\SKILL.md"))) { throw "skill '$sk' nao existe em .claude\skills" }
+            if ($lockSkills -notcontains $sk) { throw "skill '$sk' fora do lockfile v2\lib\skills.lock.json" }
+        }
+    }
+
     $know = Resolve-Knowledge -Src $Src -Entries $knowEntries -Focus (Get-ListValue $data 'knowledge_focus') -Ctx $ctxName -Warn $KnowWarn
     $entryPath = ''
     if ($entryRaw) { $ef = Join-Path $Src.SquadDir $entryRaw; $entryPath = if (Test-Path $ef) { ConvertTo-PortablePath $ef } else { $entryRaw } }
@@ -258,7 +274,7 @@ function New-NeutralAgent {
         Description = $desc; Camada = $camada; IsMacro = $Src.IsMacro
         TierModel = $(switch ($camada) { 'A' { 'opus' } 'B' { 'sonnet' } default { 'haiku' } })
         DeclaredModel = (Get-ScalarValue $data 'model' '')
-        Persona = $persona; Tools = $tools; KnowledgeLines = $know; Checklist = $checklist
+        Persona = $persona; Tools = $tools; Skills = $skills; KnowledgeLines = $know; Checklist = $checklist
         EntryPointPath = $entryPath; GroundingPath = $groundPath; Budget = $budget; MaxLines = $maxLines
         Tags = $tags; Decides = $decides; Escalates = $escal
         SourceHash = (Get-SourceHash @($mdPath, $yamlPath, (Join-Path $Src.SquadDir 'squad.yaml')))

@@ -183,6 +183,14 @@ def cmd_open(args: argparse.Namespace) -> dict:
                 resultado_final["conhecimento"] = frescor.linha_humana(resultado_frescor)
         except Exception:
             pass
+    # TASK-1192: ficha de nivel 1 do Client vai no brief (so leitura; a recusa e do dispatch).
+    if brief.get("client"):
+        try:
+            with open(os.path.join(_paths.studio_root(), "clients", str(brief["client"]), "squad", "knowledge",
+                                   "ficha-nivel1.md"), encoding="utf-8") as fh:
+                resultado_final["ficha_nivel1"] = fh.read()
+        except OSError:
+            pass
     # F3 (TASK-956): ASSEMBLE. Client com mapa => o brief vira PACOTE: trecho do mapa (campo `mapa`), teto de
     # tokens, hash gravado em disco. Sem o campo `mapa`, o pacote e recusado.
     if brief.get("client"):

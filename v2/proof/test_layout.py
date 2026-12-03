@@ -82,6 +82,22 @@ try:
     for f in decl + ["activity.jsonl.lixo.json"]:
         os.remove(os.path.join(ST, f))
 
+    print("=== sidecars-pasta do ledger (ledger.SIDECARS_PASTA) ===")
+    pdecl = [f"activity.jsonl.{n}" for n in ledger.SIDECARS_PASTA]
+    for p in pdecl + ["activity.jsonl.qualquer"]:
+        touch(os.path.join(ST, p, "h.json"))
+    varrido = [l.split(" ", 1)[1] for l in layout.sweep(ST)]
+    check("sweep: pasta declarada (activity.jsonl.pacotes) NAO aparece como NOVA", not any(p in varrido for p in pdecl), str(varrido))
+    check("sweep: pasta activity.jsonl.qualquer (nao declarada) reprova", "activity.jsonl.qualquer" in varrido)
+    ledger.SIDECARS_PASTA = ()  # mutante: sem a lista, a pasta declarada reprova
+    try:
+        check("MUTANTE: com SIDECARS_PASTA vazio a pasta 'pacotes' reprova", "activity.jsonl.pacotes" in [l.split(" ", 1)[1] for l in layout.sweep(ST)])
+    finally:
+        ledger.SIDECARS_PASTA = ("pacotes",)
+    import shutil
+    for p in pdecl + ["activity.jsonl.qualquer"]:
+        shutil.rmtree(os.path.join(ST, p))
+
     print("=== existente, infra e fora do estudio nunca bloqueiam ===")
     check("arquivo EXISTENTE fora do manifesto nunca bloqueia (legado-solto.txt, Nome Velho.txt)", regra("legado-solto.txt") == "" and regra("Nome Velho.txt") == "")
     check("infra nao bloqueia (memory/, _backups/, .claude/, node_modules, scratchpad)",

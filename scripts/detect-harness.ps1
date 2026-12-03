@@ -25,8 +25,11 @@
 #   3. DSH_SHELL / DSH_SESSION_ID         -> dsh           (env que o DeepSeek Harness injeta nos
 #      processos das ferramentas dele; DSH_HOME SOZINHO nao decide - e a pasta de config do usuario
 #      e pode sobreviver no ambiente de um host filho, o que marcaria o host errado)
-#   4. marcador de pasta                  -> heuristica (fraca, ver ressalva abaixo)
-#   5. nada                               -> unknown + context-load
+#   4. OPENCODE_SESSION_ID / OPENCODE     -> opencode      (env que o OpenCode injeta nas ferramentas;
+#      medido 01/12/2026 listando o env dentro de `opencode run`, OpenCode v2.4.1: sem isso o script
+#      devolvia unknown/context-load por marcadores ambiguos)
+#   5. marcador de pasta                  -> heuristica (fraca, ver ressalva abaixo)
+#   6. nada                               -> unknown + context-load
 #
 # NOTA DSH (medido 05/10/2026, app DeepSeek Harness 44.0.0 / motor dsh 0.2.0-rc.2, perfil desktop):
 # o DSH nao tem marcador de pasta proprio (nem .dsh no repo), entao a heuristica NUNCA o encontra -
@@ -40,8 +43,9 @@
 # tempo .claude/ E .opencode/ E .agents/ (e o que torna a Alia portavel). Logo, marcador de pasta
 # DENTRO do repo deixou de distinguir host. Quando mais de um marcador aparece, este script NAO
 # escolhe no chute: cai para unknown + context-load, dizendo isso no campo signal. So marcador
-# UNICO ainda vale como pista. OpenCode nao publica variavel de ambiente propria em doc oficial -
-# por isso ele so e detectado por marcador unico ou pela pasta de config do usuario.
+# UNICO ainda vale como pista. Desde 01/12/2026 o OpenCode e detectado por env
+# (OPENCODE_SESSION_ID / OPENCODE, medido em `opencode run` v2.4.1); o marcador de pasta so e o
+# plano B quando o env nao chega.
 
 # WARDEN 09/09/2026: wrapped em funcao Invoke-DetectHarness para chamada em-processo por
 # scripts/session-start.ps1. Rodar direto continua identico.
@@ -136,8 +140,17 @@ try {
         $signal = 'env ' + ($found -join '+')
     }
 
+    # --- 4. env do OpenCode (OPENCODE e OPENCODE_SESSION_ID chegam nos processos das ferramentas) ---
+    elseif ($env:OPENCODE_SESSION_ID -or $env:OPENCODE) {
+        $harness = 'opencode'
+        $found = @()
+        if ($env:OPENCODE_SESSION_ID) { $found += 'OPENCODE_SESSION_ID' }
+        if ($env:OPENCODE) { $found += 'OPENCODE' }
+        $signal = 'env ' + ($found -join '+')
+    }
+
     else {
-        # --- 4. heuristica por marcador de pasta (fraca - so vale marcador UNICO) ---
+        # --- 5. heuristica por marcador de pasta (fraca - so vale marcador UNICO) ---
         $marks = @()
         if (Test-Path -LiteralPath (Join-Path $repoRoot '.opencode')) { $marks += 'opencode:repo/.opencode' }
         if ($home1 -and (Test-Path -LiteralPath (Join-Path $home1 '.config\opencode'))) { $marks += 'opencode:~/.config/opencode' }

@@ -4,7 +4,9 @@ return @{
     Name   = 'claude'
     Render = {
         param($a, $ctx)
-        $s = @('---', "name: $($a.Name)", "description: $($a.Description)", "tools: $($a.Tools -join ', ')", "model: $($a.TierModel)", '---', '',
+        $fm = @('---', "name: $($a.Name)", "description: $($a.Description)", "tools: $($a.Tools -join ', ')", "model: $($a.TierModel)")
+        if (@($a.Skills).Count -gt 0) { $fm += "skills: $(@($a.Skills) -join ', ')" }
+        $s = $fm + @('---', '',
             $a.Persona, '', $a.Operating, '', "<!-- source_hash: $($a.SourceHash) -->")
         return @(@{ path = (Join-Path $ctx.Out['claude'] "$($a.Name).md"); content = (($s -join "`n").TrimEnd() + "`n") })
     }
