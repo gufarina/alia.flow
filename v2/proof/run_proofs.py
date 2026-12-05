@@ -1247,6 +1247,35 @@ _mut_ps = _mutante_dispatch("ps-antigo", [("--out studio/coordination')", "--out
 check("passagem: NEGATIVO - mutante com o caminho antigo (artifacts/coordination) e reprovado pelo layout",
       not _ps_aprovado(_mut_ps), _ps_destino(_mut_ps))
 
+# 2.6.1: o ~/.claude.json real tem DUAS chaves para o mesmo studio (barra invertida sem servidor, barra normal
+# com servidor); o laco parava na primeira e dizia "nao conectada". Vale QUALQUER chave que normalize para o studio.
+def _fn_cenario_duas_chaves(dispatch=None):
+    raiz = _sandbox_tempdir("alia-v2-fn2-studio-")
+    casa = _sandbox_tempdir("alia-v2-fn2-home-")
+    os.makedirs(os.path.join(raiz, "studio"), exist_ok=True)
+    with open(os.path.join(raiz, "studio", "fonte-de-notas.json"), "w", encoding="utf-8") as fh:
+        json.dump({"servidor_mcp": "notas-ponte"}, fh)
+    with open(os.path.join(casa, ".claude.json"), "w", encoding="utf-8") as fh:
+        json.dump({"projects": {raiz.replace("/", chr(92)): {"mcpServers": {}},
+                                raiz.replace(chr(92), "/"): {"mcpServers": {"notas-ponte": {"command": "x"}}}}}, fh)
+    global LEDGER
+    LEDGER = fresh_sandbox()
+    out, _, _ = run_dispatch({"hook_event_name": "SessionStart", "source": "startup", "session_id": "fn2"},
+                             env_extra={"CLAUDE_PROJECT_DIR": raiz, "HOME": casa, "USERPROFILE": casa},
+                             dispatch=dispatch)
+    return out
+
+
+_o2 = _fn_cenario_duas_chaves()
+check("fonte de notas: duas chaves para o mesmo studio, a primeira vazia, injeta o bloco completo",
+      _fn_ctx(_o2).startswith(_FN_TAG) and "obrigatoria" in _fn_ctx(_o2), json.dumps(_o2, ensure_ascii=False))
+_mut_brk = _mutante_dispatch("fn-break", [('achou = achou or _servidor_em((proj or {}).get("mcpServers"), nome)',
+                                           'achou = _servidor_em((proj or {}).get("mcpServers"), nome)\n                        break')])
+_o2m = _fn_cenario_duas_chaves(dispatch=_mut_brk)
+_pos2m = "obrigatoria" in _fn_ctx(_o2m)
+print(f"[{'PASS' if _pos2m else 'FAIL'}] (mutante, FAIL esperado) fonte de notas: duas chaves injeta {json.dumps(_o2m, ensure_ascii=False)}")
+check("fonte de notas: NEGATIVO - mutante com o break de volta faz a prova das duas chaves FALHAR", not _pos2m)
+
 print("\n=== resultado ===")
 if FAILS:
     print(f"FALHOU: {len(FAILS)} prova(s): {FAILS}")

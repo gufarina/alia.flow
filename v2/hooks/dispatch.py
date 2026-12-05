@@ -1635,8 +1635,8 @@ def _fonte_notas_bloco() -> str:
                 alvo = os.path.normpath(root).replace("\\", "/").rstrip("/").lower()
                 for chave, proj in (cfg.get("projects") or {}).items():
                     if os.path.normpath(chave).replace("\\", "/").rstrip("/").lower() == alvo:
-                        achou = _servidor_em((proj or {}).get("mcpServers"), nome)
-                        break
+                        # o mesmo caminho pode ter varias chaves (barra \ e /): vale QUALQUER uma
+                        achou = achou or _servidor_em((proj or {}).get("mcpServers"), nome)
         if achou:
             return FONTE_NOTAS_BLOCO
         return f"[FONTE DE NOTAS] configurada ({nome[:60]}) mas não conectada: use o disco e avise o operador"

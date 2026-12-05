@@ -18,6 +18,13 @@ testado na instancia viva (a instancia aplicada) antes de fechar. Um update = um
 reversivel. Fluxo: alterar engine -> bump VERSION -> entrada no CHANGELOG -> smoke-test-studio
 ALL GREEN -> tag.
 
+## [2.6.1] - 2026-12-05
+
+A 2.6.1 corrige um defeito da fonte de notas (TASK-1248):
+
+- O `~/.claude.json` real pode ter duas chaves para o mesmo studio (uma com barra invertida, outra com barra normal). O motor parava na primeira e avisava "configurada mas não conectada" mesmo com a fonte conectada. Agora vale o servidor em qualquer chave que aponte para o studio.
+- Prova: `v2/proof/run_proofs.py` tem a prova das duas chaves (a primeira sem servidor) e o mutante que devolve o `break` e faz a prova falhar.
+
 ## [2.6.0] - 2026-12-05
 
 A 2.6.0 faz a fonte de notas conectada virar obrigatória (TASK-1248, mandato do CEO):
