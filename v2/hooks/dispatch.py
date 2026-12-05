@@ -212,7 +212,7 @@ def _negar_orcamento(evento: str, sid, ent: dict, orcamento: int) -> dict:
     ledger.append_event(_ledger_path(), {"event": evento, "session_id": sid, "tokens": gasto,
                                          "orcamento": orcamento, "contagem": n})
     cmd = (f'python v2/bin/passagem.py --state "{os.path.join(os.path.dirname(_ledger_path()), 'state.json')}" --ledger "{_ledger_path()}" '
-           f'--titulo "sub-sessao {str(sid)[:8]}" --out artifacts/coordination')
+           f'--titulo "sub-sessao {str(sid)[:8]}" --out studio/coordination')
     if evento == "orcamento_esgotado":
         motivo = f"a sessao gastou ~{gasto:,} tokens (real + reservas) e o orcamento era {orcamento:,}"
     else:
@@ -832,7 +832,9 @@ def _extract_write_targets(command: str) -> list[str]:
 # so artifacts/<task_id>/ isenta a 4a negacao, e so quando o proprio PostToolUse ja marcou
 # no ledger que um sub-agente escreveu naquele task_id (nao mais /artifacts/ inteiro).
 ARTIFACT_TASK_RE = re.compile(r"/artifacts/(TASK-\d+)/", re.IGNORECASE)
-NEGATION4_COORDINATION_EXEMPT = "/artifacts/coordination/"
+# artifacts/coordination/ de Client (laudo do Gateway) e studio/coordination/ (passagem de sub-sessao,
+# destino permitido pelo layout-manifesto) nunca sao escrita de dominio.
+NEGATION4_COORDINATION_EXEMPT = ("/artifacts/coordination/", "/studio/coordination/")
 
 
 # achado do CEO, 24/09/2026: a FONTE do motor (a oficina, clients/alia-flow-lab/) nunca e o
@@ -1046,7 +1048,7 @@ def _is_client_write_without_delegation(event: dict, path: str) -> bool:
     if not m:
         return False
     client_id = m.group(1)
-    if NEGATION4_COORDINATION_EXEMPT in p:
+    if any(x in p for x in NEGATION4_COORDINATION_EXEMPT):
         return False
     m_artifact = ARTIFACT_TASK_RE.search(p)
     if m_artifact and _artifact_marked_by_subagent(m_artifact.group(1).upper(), client_id):
@@ -1592,6 +1594,60 @@ def _frescor_bloco() -> str:
         return ""
 
 
+FONTE_NOTAS_BLOCO = ("[FONTE DE NOTAS] A fonte de notas esta conectada e e obrigatoria: busque nela primeiro, "
+                     "comecando pela nota LEIA PRIMEIRO do assunto; nota de historico conta o passado, nao a "
+                     "regra de hoje. Mudou fonte em disco: atualize a nota na mesma entrega, so pela ponte. "
+                     "Ponte fora do ar: uma linha e caia para o disco; nunca invente nota.")
+
+
+def _servidor_em(servidores, nome: str) -> bool:
+    return isinstance(servidores, dict) and nome in servidores
+
+
+def _fonte_notas_bloco() -> str:
+    """Fonte de notas (TASK-1248, L103): a instancia declara o servidor MCP em
+    <studio>/studio/fonte-de-notas.json ({"servidor_mcp": "<nome>"}); o motor so le, nunca cria. Sem o
+    arquivo = silencio. Le so o NOME dos servidores em <studio>/.mcp.json e ~/.claude.json (global e do
+    projeto); nunca copia env, comando nem segredo. Erro = sem bloco (fail-soft) e grava no ledger."""
+    try:
+        root = paths.studio_root()
+        try:
+            with open(os.path.join(root, "studio", "fonte-de-notas.json"), encoding="utf-8") as fh:
+                nome = str((json.load(fh) or {}).get("servidor_mcp") or "").strip()
+        except FileNotFoundError:
+            return ""
+        if not nome:
+            return ""
+        achou = False
+        try:
+            with open(os.path.join(root, ".mcp.json"), encoding="utf-8") as fh:
+                achou = _servidor_em((json.load(fh) or {}).get("mcpServers"), nome)
+        except FileNotFoundError:
+            pass
+        if not achou:
+            try:
+                with open(os.path.join(os.path.expanduser("~"), ".claude.json"), encoding="utf-8") as fh:
+                    cfg = json.load(fh) or {}
+            except FileNotFoundError:
+                cfg = {}
+            achou = _servidor_em(cfg.get("mcpServers"), nome)
+            if not achou:
+                alvo = os.path.normpath(root).replace("\\", "/").rstrip("/").lower()
+                for chave, proj in (cfg.get("projects") or {}).items():
+                    if os.path.normpath(chave).replace("\\", "/").rstrip("/").lower() == alvo:
+                        achou = _servidor_em((proj or {}).get("mcpServers"), nome)
+                        break
+        if achou:
+            return FONTE_NOTAS_BLOCO
+        return f"[FONTE DE NOTAS] configurada ({nome[:60]}) mas não conectada: use o disco e avise o operador"
+    except Exception as exc:
+        try:
+            ledger.append_event(_ledger_path(), {"event": "fonte_notas_error", "error": str(exc)[:300]})
+        except Exception:
+            pass
+        return ""
+
+
 def _prontidao_bloco() -> str:
     """E7a (L4): aviso [PRODUTO COM BLOQUEIO] na abertura. Le so a medida gravada (nao roda prova). Em dia =
     silencio. Fail-soft como o resto: erro grava no ledger e nao prende a sessao."""
@@ -1622,7 +1678,7 @@ def handle_session_start(event: dict) -> dict:
         except Exception:
             bloco = ""
         bloco_frescor = _frescor_bloco()  # TASK-856: aviso de conhecimento velho, combinado com o PULSO
-        partes = [b for b in (bloco, bloco_frescor, _prontidao_bloco(), _espinha_abre_sessao(event)) if b]
+        partes = [b for b in (bloco, bloco_frescor, _prontidao_bloco(), _fonte_notas_bloco(), _espinha_abre_sessao(event)) if b]
         if not partes:
             return {}
         return {"hookSpecificOutput": {"hookEventName": "SessionStart",

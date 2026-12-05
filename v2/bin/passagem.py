@@ -4,12 +4,12 @@
 
 Fonte: o PLANO (arquivo .md com a secao "Proxima tarefa"), o LEDGER (activity.jsonl) e as
 Tasks ABERTAS (state.json) - nunca a conversa. E o mesmo formato de
-artifacts/coordination/PASSAGEM-alia-2.0.md, gerado por script em vez de reescrito a mao:
+studio/coordination/PASSAGEM-alia-2.0.md, gerado por script em vez de reescrito a mao:
 evita a releitura que mediu 75% do gasto da coordenadora numa sessao so (mesma Task).
 
 Uso:
     python passagem.py --plano <arquivo.md> --state <state.json> --ledger <activity.jsonl>
-                        --titulo "Alia 2.0" --out <pasta artifacts/coordination>
+                        --titulo "Alia 2.0" --out <pasta studio/coordination>
 
 --plano e opcional (sem ele, a secao "Proxima tarefa" sai [FALTA]). --state e --ledger sao
 opcionais (sem eles, a secao correspondente sai vazia com aviso). Teto de 1 pagina: 6.000
@@ -134,7 +134,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--state", help="state.json (para as Tasks abertas)")
     p.add_argument("--ledger", help="activity.jsonl (para o resumo de eventos)")
     p.add_argument("--titulo", default="Alia 2.0", help="titulo da passagem")
-    p.add_argument("--out", help="pasta de destino (ex.: artifacts/coordination); sem isto, so imprime")
+    p.add_argument("--out", help="pasta de destino (ex.: studio/coordination); sem isto, so imprime")
     return p
 
 

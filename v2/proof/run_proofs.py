@@ -1126,7 +1126,8 @@ check("evento compact_recovery gravado no ledger",
 LEDGER = fresh_sandbox()
 out_startup, _, rc_startup = run_dispatch(
     {"hook_event_name": "SessionStart", "source": "startup", "session_id": "s-compact-2",
-     "transcript_path": _transcript_compact}, env_extra={"CLAUDE_PROJECT_DIR": SANDBOX})
+     "transcript_path": _transcript_compact},
+    env_extra={"CLAUDE_PROJECT_DIR": SANDBOX, "HOME": SANDBOX, "USERPROFILE": SANDBOX})
 check("prova negativa: SessionStart source=startup nunca cita o transcript_path de recuperacao",
       _transcript_compact not in json.dumps(out_startup), str(out_startup))
 check("positivo: SessionStart source=startup sem PULSO/Client velho (sandbox vazio) devolve {}",
@@ -1139,6 +1140,112 @@ out_sem_transcript, _, rc_sem_transcript = run_dispatch(
     {"hook_event_name": "SessionStart", "source": "compact", "session_id": "s-compact-3"})
 check("prova negativa: SessionStart/compact sem transcript_path devolve {}",
       out_sem_transcript == {}, str(out_sem_transcript))
+
+# Fonte de notas (L103, TASK-1248): arquivo da instancia + servidor MCP conectado -> bloco na abertura.
+# HOME e USERPROFILE sempre falsos: nunca ler o ~/.claude.json real do operador.
+_FN_TAG = "[FONTE DE NOTAS]"
+
+
+def _fn_cenario(arquivo=None, mcp=None, home_global=None, home_proj=None, quebrar_mcp=False, dispatch=None):
+    raiz = _sandbox_tempdir("alia-v2-fn-studio-")
+    casa = _sandbox_tempdir("alia-v2-fn-home-")
+    if arquivo is not None:
+        os.makedirs(os.path.join(raiz, "studio"), exist_ok=True)
+        with open(os.path.join(raiz, "studio", "fonte-de-notas.json"), "w", encoding="utf-8") as fh:
+            if isinstance(arquivo, str):
+                fh.write(arquivo)
+            else:
+                json.dump(arquivo, fh)
+    if quebrar_mcp:
+        open(os.path.join(raiz, ".mcp.json"), "w", encoding="utf-8").write("{ quebrado")
+    elif mcp is not None:
+        with open(os.path.join(raiz, ".mcp.json"), "w", encoding="utf-8") as fh:
+            json.dump({"mcpServers": {n: {"command": "x", "env": {"K": "segredo-fn"}} for n in mcp}}, fh)
+    cfg = {}
+    if home_global is not None:
+        cfg["mcpServers"] = {n: {"command": "x"} for n in home_global}
+    if home_proj is not None:
+        cfg["projects"] = {raiz.replace(chr(92), "/"): {"mcpServers": {n: {"command": "x"} for n in home_proj}}}
+    if cfg:
+        with open(os.path.join(casa, ".claude.json"), "w", encoding="utf-8") as fh:
+            json.dump(cfg, fh)
+    global LEDGER
+    LEDGER = fresh_sandbox()
+    out, _, rc = run_dispatch({"hook_event_name": "SessionStart", "source": "startup", "session_id": "fn1"},
+                              env_extra={"CLAUDE_PROJECT_DIR": raiz, "HOME": casa, "USERPROFILE": casa},
+                              dispatch=dispatch)
+    return out, rc, json.dumps(out, ensure_ascii=False), read_ledger()
+
+
+_fn_ctx = lambda out: out.get("hookSpecificOutput", {}).get("additionalContext", "")
+_fn_arq = {"servidor_mcp": "notas-ponte"}
+
+_o, _rc, _raw, _ = _fn_cenario()
+check("fonte de notas: sem arquivo, silencio total (saida {})", _o == {} and _rc == 0, _raw)
+_mut_sem = _mutante_dispatch("fn-sem", [("_fonte_notas_bloco(), ", "")])
+_o_ant, _, _, _ = _fn_cenario(dispatch=_mut_sem)
+check("fonte de notas: sem arquivo a saida e byte a byte igual a de antes da mudanca",
+      json.dumps(_o, sort_keys=True) == json.dumps(_o_ant, sort_keys=True))
+_o, _rc, _raw, _ = _fn_cenario(arquivo=_fn_arq, mcp=["notas-ponte"])
+check("fonte de notas: arquivo + servidor no .mcp.json injeta", _rc == 0 and _FN_TAG in _fn_ctx(_o), _raw)
+check("fonte de notas: o bloco tem ate 400 caracteres", 0 < len(_fn_ctx(_o)) <= 400, str(len(_fn_ctx(_o))))
+check("fonte de notas: o bloco nunca copia env, comando nem segredo",
+      "segredo-fn" not in _raw and '"command"' not in _raw, _raw)
+_o, _, _raw, _ = _fn_cenario(arquivo=_fn_arq, home_global=["notas-ponte"])
+check("fonte de notas: arquivo + servidor no ~/.claude.json global injeta", _FN_TAG in _fn_ctx(_o), _raw)
+_o, _, _raw, _ = _fn_cenario(arquivo=_fn_arq, home_proj=["notas-ponte"])
+check("fonte de notas: arquivo + servidor no ~/.claude.json do projeto injeta", _FN_TAG in _fn_ctx(_o), _raw)
+_o, _, _raw, _ = _fn_cenario(arquivo=_fn_arq, mcp=["outro"])
+check("fonte de notas: arquivo + servidor ausente da a linha curta de nao conectada",
+      "configurada (notas-ponte) mas não conectada" in _fn_ctx(_o) and "obrigatoria" not in _fn_ctx(_o), _raw)
+_o, _, _raw, _ = _fn_cenario(arquivo=_fn_arq, mcp=["notas-ponte-2", "Notas-Ponte"], home_global=["minhas-notas-ponte"])
+check("fonte de notas: nome parecido nao conta (so o nome exato)",
+      "não conectada" in _fn_ctx(_o) and "obrigatoria" not in _fn_ctx(_o), _raw)
+_o, _rc, _raw, _ev = _fn_cenario(arquivo=_fn_arq, quebrar_mcp=True)
+check("fonte de notas: .mcp.json quebrado nao derruba a sessao (rc 0, JSON valido)",
+      _rc == 0 and "_raw_stdout" not in _o, _raw)
+check("fonte de notas: .mcp.json quebrado grava fonte_notas_error no ledger",
+      any(e.get("event") == "fonte_notas_error" for e in _ev), str(_ev))
+_o, _rc, _raw, _ = _fn_cenario(arquivo="{ quebrado")
+check("fonte de notas: arquivo da instancia quebrado nao derruba a sessao", _rc == 0 and "_raw_stdout" not in _o, _raw)
+
+# Mutante: remove a injecao; a mesma prova positiva tem que dar FAIL.
+_mut_inj = _mutante_dispatch("fn-inj", [("_fonte_notas_bloco(), ", "")])
+_o_mut, _, _raw_mut, _ = _fn_cenario(arquivo=_fn_arq, mcp=["notas-ponte"], dispatch=_mut_inj)
+_pos_mut = _FN_TAG in _fn_ctx(_o_mut)
+print(f"[{'PASS' if _pos_mut else 'FAIL'}] (mutante, FAIL esperado) fonte de notas: injeta com servidor no .mcp.json {_raw_mut}")
+check("fonte de notas: NEGATIVO - mutante sem a injecao faz a prova positiva FALHAR", not _pos_mut, _raw_mut)
+
+# Passagem de sub-sessao: o destino do comando gerado tem que ser caminho que o layout do studio aprova
+# (artifacts/ nao esta em raiz_pastas do studio; o layout --check reprovava com R2).
+import re as _re_ps
+import layout as _layout_ps
+
+
+def _ps_destino(dispatch=None):
+    mod = _load_dispatch(dispatch or DISPATCH)
+    antes = mod._ledger_path
+    mod._ledger_path = lambda: LEDGER
+    try:
+        motivo = mod._negar_orcamento("orcamento_esgotado", "s-ps", {}, 1)["hookSpecificOutput"]["permissionDecisionReason"]
+    finally:
+        mod._ledger_path = antes
+    m = _re_ps.search(r"--out (\S+?)`", motivo)
+    return m.group(1) if m else ""
+
+
+def _ps_aprovado(dispatch=None) -> bool:
+    destino = _ps_destino(dispatch)
+    st = _sandbox_tempdir("alia-v2-ps-studio-")
+    return bool(destino) and _layout_ps.violacao_de_caminho(os.path.join(st, destino, "PASSAGEM-x.md"), st) is None
+
+
+LEDGER = fresh_sandbox()
+check("passagem: o comando gerado aponta para caminho que layout.violacao_de_caminho aprova",
+      _ps_aprovado(), _ps_destino())
+_mut_ps = _mutante_dispatch("ps-antigo", [("--out studio/coordination')", "--out artifacts/coordination')")])
+check("passagem: NEGATIVO - mutante com o caminho antigo (artifacts/coordination) e reprovado pelo layout",
+      not _ps_aprovado(_mut_ps), _ps_destino(_mut_ps))
 
 print("\n=== resultado ===")
 if FAILS:

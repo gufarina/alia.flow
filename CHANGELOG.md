@@ -18,6 +18,17 @@ testado na instancia viva (a instancia aplicada) antes de fechar. Um update = um
 reversivel. Fluxo: alterar engine -> bump VERSION -> entrada no CHANGELOG -> smoke-test-studio
 ALL GREEN -> tag.
 
+## [2.6.0] - 2026-12-05
+
+A 2.6.0 faz a fonte de notas conectada virar obrigatória (TASK-1248, mandato do CEO):
+
+- Quem tem um app de notas conectado por ponte MCP passa a usá-lo como fonte de conhecimento: buscar nele primeiro, começando pela nota "LEIA PRIMEIRO" do assunto; nota de histórico conta o passado, não a regra de hoje; só depois ir ao disco. Mudou fonte em disco, a nota é atualizada na mesma entrega, só pela ponte. Ponte fora do ar: uma linha e disco, sem inventar nota.
+- Quem não tem a fonte não usa a feature: sem o arquivo `studio/fonte-de-notas.json` na instância, nada muda e a abertura da sessão sai igual à de antes.
+- Com o arquivo e o servidor conectado (no `.mcp.json` do studio ou no `~/.claude.json`), a abertura da sessão traz o aviso `[FONTE DE NOTAS]` com a regra, em até 400 caracteres. Com o arquivo e sem o servidor, vem uma linha só dizendo que está configurada mas não conectada. O motor só lê o nome do servidor, nunca copia comando, variável de ambiente nem segredo, e nunca cria o arquivo.
+- Correção: o comando de passagem de sub-sessão agora grava em `studio/coordination`, pasta que o layout do studio aceita; antes apontava para `artifacts/coordination`, que o layout reprovava (R2).
+- Lei L103 e o documento `knowledge-source.md` na pasta de governança do motor.
+- Prova: `v2/proof/run_proofs.py` ganhou as provas "fonte de notas:" (HOME falso, arquivo ausente, servidor no `.mcp.json`, global e do projeto, nome parecido, JSON quebrado, teto de 400 caracteres e mutante que remove a injeção e faz a prova falhar). As provas de abertura que dependiam do HOME real agora usam HOME falso.
+
 ## [2.5.0] - 2026-12-03
 
 A 2.5.0 troca o limite de ajudantes por orçamento de gasto (TASK-1229):
