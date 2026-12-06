@@ -139,9 +139,22 @@ try:
     check("NEGATIVO: 11 arquivos de codigo mais novos que o mapa = VELHO", r["veredito"] == "VELHO" and r["mapa_codigo"]["novos"] == 11)
     cb10 = codebase(d, "code-10", novos=10)
     cliente(d, "c10", codigo=cb10)
-    check("limite: 10 arquivos de codigo mais novos = OK", frescor.avaliar_client(d, "c10")["veredito"] == "OK")
-    toca(os.path.join(cb10, "node_modules", "x", "ruido.js"), dias=0)
-    check("ruido (node_modules) nao conta no mapa de codigo", frescor.avaliar_client(d, "c10")["veredito"] == "OK")
+    check("NEGATIVO: limite 10 arquivos de codigo mais novos = VELHO (05/12: 10 passava calado)", frescor.avaliar_client(d, "c10")["veredito"] == "VELHO")
+    cb9 = codebase(d, "code-9", novos=9)
+    cliente(d, "c9", codigo=cb9)
+    check("9 arquivos de codigo mais novos, mapa de 5 dias = OK", frescor.avaliar_client(d, "c9")["veredito"] == "OK")
+    toca(os.path.join(cb9, "node_modules", "x", "ruido.js"), dias=0)
+    check("ruido (node_modules) nao conta no mapa de codigo", frescor.avaliar_client(d, "c9")["veredito"] == "OK")
+    cbid = codebase(d, "code-idoso", novos=1, dias_mapa=30)
+    cliente(d, "cidoso", codigo=cbid)
+    check("NEGATIVO: mapa de codigo de 30 dias com 1 arquivo novo = VELHO (idade conta)", frescor.avaliar_client(d, "cidoso")["veredito"] == "VELHO")
+    cbg = os.path.join(d, "code-graft")
+    toca(os.path.join(cbg, "a.py"))
+    toca(os.path.join(cbg, ".trail", "hook.cjs"))
+    cliente(d, "cgraft", codigo=cbg)
+    r = frescor.avaliar_client(d, "cgraft")
+    check("Graft ligada (.trail/hook.cjs) sem graphify = mapa de codigo OK, fonte graft",
+          r["mapa_codigo"]["veredito"] == "OK" and r["mapa_codigo"].get("fonte") == "graft" and r["veredito"] == "OK")
     cbau = os.path.join(d, "code-ausente")
     toca(os.path.join(cbau, "a.py"))
     cliente(d, "cau", codigo=cbau)
@@ -164,7 +177,23 @@ try:
         fh.write("\nversao 0.25.2\n")
     os.utime(os.path.join(d2, "client.md"), (time.time() - 2 * 86400,) * 2)
     r = frescor.avaliar_client(d, "y")
-    check("ficha ATRASADA e informada mas NAO reprova (veredito OK)", r["produto"]["ficha"] == "ATRASADA" and r["veredito"] == "OK")
+    check("NEGATIVO: ficha ATRASADA reprova (veredito VELHO, 05/12)", r["produto"]["ficha"] == "ATRASADA" and r["veredito"] == "VELHO"
+          and "ficha do produto atrasada" in motivos(r))
+    with open(os.path.join(d2, "client.md"), "a", encoding="utf-8") as fh:
+        fh.write("\nversao 0.28.2\n")
+    check("ficha que cita a versao do CHANGELOG = OK", frescor.avaliar_client(d, "y")["produto"]["ficha"] == "OK")
+    os.utime(os.path.join(d2, "client.md"), (time.time() - 2 * 86400,) * 2)
+
+    # docs na base externa: alimentacao marcada substitui o mapa de documentos do graphify
+    dd, kdd = cliente(d, "cdoc")
+    toca(os.path.join(kdd, "graphify-out", "graph.json"), dias=60)  # mapa de docs velho: nao conta mais
+    toca(os.path.join(d, "studio", "base-docs", "cdoc.json"), dias=0, txt="{}")
+    r = frescor.avaliar_client(d, "cdoc")
+    check("base alimentada depois do ultimo .md = OK, mapa de docs velho nao conta", r["base_externa"]["veredito"] == "OK" and r["veredito"] == "OK")
+    toca(os.path.join(dd, "nova.md"), dias=-1)
+    r = frescor.avaliar_client(d, "cdoc")
+    check("NEGATIVO: .md mais novo que a alimentacao da base = VELHO, com o como",
+          r["veredito"] == "VELHO" and "base de conhecimento desatualizada" in motivos(r) and any("alimentador" in c for c in r["como"]))
 
     # fechamento: refaz indice, marca mapa, grava topo, so fecha em dia
     indexador(d, ok=True)

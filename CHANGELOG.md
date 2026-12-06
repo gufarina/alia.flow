@@ -18,6 +18,15 @@ testado na instancia viva (a instancia aplicada) antes de fechar. Um update = um
 reversivel. Fluxo: alterar engine -> bump VERSION -> entrada no CHANGELOG -> smoke-test-studio
 ALL GREEN -> tag.
 
+## [2.6.2] - 2026-12-06
+
+A 2.6.2 deixa o medidor de frescor honesto (TASK-1254):
+
+- Mapa de código: quando o projeto tem o mapa que se refaz sozinho (`{codePath}/.trail/hook.cjs`), o medidor dá em dia com `fonte="graft"`. O mapa do graphify passa a ficar velho com 10 ou mais arquivos de código mais novos que ele, ou quando passa do limite de idade (`DIAS_VELHO`) com pelo menos 1 arquivo novo. Antes, um mapa velho com exatamente 10 arquivos novos saía em dia.
+- Base de documentos: quando a instância alimenta uma base externa de documentos (marca `studio/base-docs/<id>.json`, tocada a cada rodada), o medidor compara a marca com os `.md` mais novos do Client e responde `SEM_BASE`, `OK` ou `VELHO`. Com a base, o mapa de documentos do graphify deixa de contar como motivo. `avaliar_client` devolve a chave nova `base_externa`.
+- Ficha do produto atrasada passa a deixar o Client velho.
+- Prova: `v2/proof/test_frescor_estados.py` cobre 10 arquivos novos = velho, 9 = em dia, 30 dias = velho, mapa que se refaz = em dia, base em dia e base velha, ficha atrasada = velha, ficha que cita a versão = em dia. O mutante `novos >` no lugar de `novos >=` faz a prova falhar.
+
 ## [2.6.1] - 2026-12-05
 
 A 2.6.1 corrige um defeito da fonte de notas (TASK-1248):

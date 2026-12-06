@@ -116,6 +116,9 @@ def _checar_mapa_codigo(client_md: str) -> dict:
         return base
     if not os.path.isdir(cp):
         return dict(base, veredito="CODEPATH_QUEBRADO")
+    if os.path.isfile(os.path.join(cp, ".trail", "hook.cjs")):
+        # Graft/Trail-code (05/12/2026): mapa tree-sitter que se refaz sozinho a cada consulta, custo zero de modelo
+        return dict(base, veredito="OK", path=os.path.join(cp, ".trail"), fonte="graft")
     gj = os.path.join(cp, "graphify-out", "graph.json")
     if not os.path.isfile(gj):
         return dict(base, veredito="AUSENTE")
@@ -127,9 +130,30 @@ def _checar_mapa_codigo(client_md: str) -> dict:
             if os.path.splitext(fn)[1].lower() in CODIGO_EXT and (_mtime(os.path.join(root, fn)) or 0) > mt:
                 novos += 1
     falso = _mapa_falso(gj)
-    veredito = "FALSO" if falso else ("VELHO" if novos > CODIGO_VELHO else "OK")
+    dias = (datetime.now().timestamp() - mt) / 86400
+    # 05/12: um Client passou 66 dias "OK" com exatamente 10 arquivos novos; agora >= e idade tambem conta
+    velho = novos >= CODIGO_VELHO or (dias > DIAS_VELHO and novos >= 1)
+    veredito = "FALSO" if falso else ("VELHO" if velho else "OK")
     return dict(base, veredito=veredito, path=gj, data=datetime.fromtimestamp(mt).strftime("%Y-%m-%d"),
                 novos=novos, falso=falso)
+
+
+def _checar_base_externa(studio_root: str, client_id: str, client_dir: str) -> dict:
+    """Docs do Client na base de conhecimento externa (05/12/2026), alimentada por script do studio sem custo de modelo.
+    Marca de alimentacao = studio/base-docs/<id>.json (tocada a cada rodada). Vereditos: SEM_BASE, OK, VELHO
+    (algum .md do Client mais novo que a ultima alimentacao)."""
+    marca = os.path.join(studio_root, "studio", "base-docs", f"{client_id}.json")
+    if not os.path.isfile(marca):
+        return {"veredito": "SEM_BASE", "mudaram": 0}
+    mt = _mtime(marca) or 0.0
+    mudaram = 0
+    for root, dirs, files in os.walk(client_dir):
+        dirs[:] = [d for d in dirs if d not in ("graphify-out", "_backups", "node_modules", "cache", ".git", "loop-reports", "dist")]
+        for fn in files:
+            if fn.lower().endswith(".md") and (_mtime(os.path.join(root, fn)) or 0) > mt:
+                mudaram += 1
+    return {"veredito": "VELHO" if mudaram else "OK", "mudaram": mudaram,
+            "data": datetime.fromtimestamp(mt).strftime("%Y-%m-%d")}
 
 
 def _checar_indice(knowledge_dir: str) -> dict:
@@ -379,18 +403,28 @@ def recibo_de_fechamento(studio_root: str, client_id: str, runner=None) -> dict:
     }}
 
 
-def _motivos(client_id: str, mapa: dict, indice: dict, codigo: dict, tem_knowledge: bool) -> tuple[list[str], list[str]]:
+def _motivos(client_id: str, mapa: dict, indice: dict, codigo: dict, tem_knowledge: bool,
+             base_ext: dict | None = None, produto: dict | None = None) -> tuple[list[str], list[str]]:
     """(motivos, como): texto humano do que impede o Client de estar em dia, e como refazer cada coisa."""
     motivos: list[str] = []
     como: list[str] = []
     kn = f"/graphify clients/{client_id}/squad/knowledge"
-    if mapa["veredito"] == "AUSENTE":
+    base_ext = base_ext or {"veredito": "SEM_BASE"}
+    if produto and produto.get("ficha") == "ATRASADA":
+        motivos.append(f"ficha do produto atrasada (codigo na {produto.get('versao')}, client.md nao cita)")
+        como.append(f"atualizar a ficha em clients/{client_id}/client.md")
+    if base_ext["veredito"] == "VELHO":
+        motivos.append(f"base de conhecimento desatualizada ({base_ext['mudaram']} documentos mudaram desde {_data_br(base_ext.get('data'))})")
+        como.append(f"rodar o alimentador de documentos do studio para {client_id}")
+    # docs na base externa: o mapa de documentos do graphify deixa de contar
+    docs_no_graphify = base_ext["veredito"] == "SEM_BASE"
+    if docs_no_graphify and mapa["veredito"] == "AUSENTE":
         motivos.append("mapa de documentos ausente")
         como.append(kn)
-    elif mapa["veredito"] == "FALSO":
+    elif docs_no_graphify and mapa["veredito"] == "FALSO":
         motivos.append(f"mapa de documentos falso ({mapa.get('falso')})")
         como.append(kn)
-    elif mapa["veredito"] == "VELHO":
+    elif docs_no_graphify and mapa["veredito"] == "VELHO":
         motivos.append(f"mapa de documentos de {_data_br(mapa['data'])} ({mapa['dias']} dias, {mapa['mudaram']} arquivos mudaram depois)")
         como.append(kn)
     if indice["veredito"] == "AUSENTE" and tem_knowledge:
@@ -429,6 +463,7 @@ def avaliar_client(studio_root: str, client_id: str) -> dict:
     entregas = _checar_entregas(client_dir)
     produto = _checar_produto(client_md)
     codigo = _checar_mapa_codigo(client_md)
+    base_ext = _checar_base_externa(studio_root, client_id, client_dir)
 
     if not os.path.isdir(client_dir):
         # arquivado (clients/_arquivo/<id>) ou id sem pasta: nada a medir
@@ -437,7 +472,7 @@ def avaliar_client(studio_root: str, client_id: str) -> dict:
         como: list[str] = []
         veredito = "OK"
     else:
-        motivos, como = _motivos(client_id, mapa, indice, codigo, os.path.isdir(knowledge_dir))
+        motivos, como = _motivos(client_id, mapa, indice, codigo, os.path.isdir(knowledge_dir), base_ext, produto)
         arq = False
         veredito = "VELHO" if motivos else "OK"
 
@@ -445,6 +480,7 @@ def avaliar_client(studio_root: str, client_id: str) -> dict:
         "client": client_id,
         "mapa": mapa,
         "mapa_codigo": codigo,
+        "base_externa": base_ext,
         "indice": indice,
         "entregas": entregas,
         "produto": produto,
