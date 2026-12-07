@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="pt-BR">
+<body>
+  <aside class="card side">
+    <label class="cli">Cliente <select id="cliSel"></select></label>
+    <button class="nav on" data-v="painel">Painel</button>
+    <button class="nav" data-v="motion">Motion</button>
+    <div class="ai">
+      <h3>Modo automático</h3>
+      <div class="tgl"></div>
+    </div>
+  </aside>
+  <main>
+    <section class="view on" id="v-painel">
+      <h2>Painel</h2>
+      <button class="btn" id="atualizar">Atualizar</button>
+    </section>
+    <section class="view" id="v-motion">
+      <h2>Motion</h2>
+      <div id="moKits"></div>
+      <button class="btn" id="gerar">Gerar</button>
+    </section>
+  </main>
+  <script src="js/core.js"></script>
+  <script src="js/motion.js"></script>
+  <script src="js/eventos.js"></script>
+</body>
+</html>

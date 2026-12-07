@@ -1,0 +1,38 @@
+{
+ "app": "r1-tarefas",
+ "tipo": "react",
+ "defeitos": [
+  {
+   "classe": "SEM AÇÃO",
+   "arquivo": "src/app.tsx",
+   "linha": 12
+  },
+  {
+   "classe": "VAZIO",
+   "arquivo": "src/lista-view.tsx",
+   "linha": 12
+  },
+  {
+   "classe": "SEM TECLADO",
+   "arquivo": "src/lista-view.tsx",
+   "linha": 13
+  },
+  {
+   "classe": "ÓRFÃ",
+   "arquivo": "src/relatorio-view.tsx",
+   "linha": 1
+  }
+ ],
+ "armadilhas": [
+  {
+   "descricao": "botão de lista ligado por map",
+   "arquivo": "src/lista-view.tsx",
+   "linha": 9
+  },
+  {
+   "descricao": "Salvar recebe a ação do pai por prop",
+   "arquivo": "src/nova-view.tsx",
+   "linha": 5
+  }
+ ]
+}

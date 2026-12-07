@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="pt-BR">
+<body>
+  <nav>
+    <a href="#busca" class="nav">Buscar voos</a>
+    <button class="nav" data-v="reservas">Reservas</button>
+    <button class="ic">Idioma</button>
+  </nav>
+  <section class="view on" id="v-busca">
+    <input id="destino">
+    <div class="sug" onclick="escolher('Lisboa')">Lisboa</div>
+    <button id="buscar">Buscar</button>
+    <button id="limpar">Limpar</button>
+  </section>
+  <section class="view" id="v-reservas">
+    <h2>Reservas</h2>
+  </section>
+  <section class="view" id="v-checkin">
+    <h2>Check-in</h2>
+  </section>
+  <script src="js/app.js"></script>
+</body>
+</html>

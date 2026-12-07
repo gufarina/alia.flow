@@ -1,0 +1,33 @@
+{
+ "app": "h3-receitas",
+ "tipo": "html",
+ "defeitos": [
+  {
+   "classe": "SEM TECLADO",
+   "arquivo": "index.html",
+   "linha": 6
+  },
+  {
+   "classe": "VAZIO",
+   "arquivo": "index.html",
+   "linha": 10
+  },
+  {
+   "classe": "ÓRFÃ",
+   "arquivo": "index.html",
+   "linha": 15
+  }
+ ],
+ "armadilhas": [
+  {
+   "descricao": "Favoritar ligado pelo mapa de ações (data-act)",
+   "arquivo": "index.html",
+   "linha": 9
+  },
+  {
+   "descricao": "Procurar é submit de formulário",
+   "arquivo": "index.html",
+   "linha": 13
+  }
+ ]
+}

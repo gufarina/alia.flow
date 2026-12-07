@@ -1,0 +1,28 @@
+{
+ "app": "r4-notas",
+ "tipo": "react",
+ "defeitos": [
+  {
+   "classe": "REPETIDA",
+   "arquivo": "src/ajustes.tsx",
+   "linha": 5
+  },
+  {
+   "classe": "VOLTAR PERDE",
+   "arquivo": "src/nota.tsx",
+   "linha": 4
+  },
+  {
+   "classe": "SEM AÇÃO",
+   "arquivo": "src/lista.tsx",
+   "linha": 9
+  }
+ ],
+ "armadilhas": [
+  {
+   "descricao": "Buscar é submit de formulário",
+   "arquivo": "src/lista.tsx",
+   "linha": 6
+  }
+ ]
+}

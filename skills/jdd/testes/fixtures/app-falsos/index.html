@@ -1,0 +1,18 @@
+<!doctype html>
+<html><head><style>
+/* base para <input> simples */
+</style></head><body>
+<!-- <button>velho</button> -->
+<button id="replay">repetir</button>
+<button class="swatch" data-c="#f00">Vermelho</button>
+<form><input id="nome" name="nome"></form>
+<button data-ktnova="0">x</button>
+<script>
+var a = 1, replay = $("#replay");
+replay.addEventListener("click", function(){ document.documentElement.style.setProperty("--p", 0); });
+$$(".swatch").forEach(function(sw){ sw.addEventListener("click", function(){ document.documentElement.style.setProperty("--c", sw.dataset.c); }); });
+let novas = [];
+$$("[data-ktnova]").forEach(b => b.addEventListener("click", () => { novas.splice(+b.dataset.ktnova, 1); }));
+function enviar(){ return novas.length; }
+</script>
+</body></html>

@@ -18,6 +18,25 @@ testado na instancia viva (a instancia aplicada) antes de fechar. Um update = um
 reversivel. Fluxo: alterar engine -> bump VERSION -> entrada no CHANGELOG -> smoke-test-studio
 ALL GREEN -> tag.
 
+## [2.6.5] - 2026-12-07
+
+- Skill jornada-primeiro renomeada para jdd (Journey-Driven Design), 4.1.0: consultiva por padrão (indica a mudança, blueprint da jornada e plano); modo COORDENAR, quando pedido, delega as correções, prova no app e entrega report do que foi feito e alterado (modelos/report.md).
+- Trava de layout: conteúdo dentro de artifacts/<projeto-AAAA-MM-DD>/ de Client fica livre; só o nome da pasta de projeto é regido. Material de Client não trava mais a publicação do motor.
+
+## [2.6.4] - 2026-12-07
+
+- jornada-primeiro 4.0.0: nota medida em bateria com gabarito (36 de 36 defeitos, 0 acusações falsas), acusa só o certo e o resto vai para A conferir, prova por teste de jornada executável, portão reduzido a formato e teste que falha no app.
+
+## [2.6.3] - 2026-12-06
+
+A 2.6.3 troca a skill `jornada-primeiro` 1.0.0 (só texto) pela 2.1.0 (TASK-1264):
+
+- `skills/jornada-primeiro/scripts/mapa_telas.py`: mapa de telas e ligações lido do código React (navegação por estado, abas, diálogos, React Router com guarda e lazy, Next). Saída de até 40 linhas; avisa "MAPA SUSPEITO" (exit 4) quando não entendeu o app.
+- `scripts/checar_jornada.py`: portão do relatório. Abre cada arquivo:linha citado, confere a tela no mapa, exige print da tela certa para MEDIDO e prova pendente para "bloqueia" sem MEDIDO.
+- `scripts/checar_skill.py`: orçamento, links e contrato com as ferramentas de cada especialista que consome a skill.
+- Por quê: no teste da TASK-1263 o especialista só lia código, parou em 14 de 15 chamadas e não confirmou o fim do fluxo. Com a 2.1.0, o mesmo fluxo fechou em 7 de 8 chamadas com o fim confirmado.
+- Prova: `python -I skills/jornada-primeiro/testes/test_skill.py` (34 testes, cada trava vista falhando por mutante).
+
 ## [2.6.2] - 2026-12-06
 
 A 2.6.2 deixa o medidor de frescor honesto (TASK-1254):

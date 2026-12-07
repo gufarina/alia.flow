@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="pt-BR">
+<body>
+  <aside>
+    <button class="nav" data-v="acervo">Acervo</button>
+    <button class="nav" data-v="emprestimos">Empréstimos</button>
+    <h3>Notificações</h3>
+    <div class="tgl"></div>
+  </aside>
+  <main>
+    <section class="view on" id="v-acervo">
+      <button class="livro" data-id="1">Dom Casmurro</button>
+      <button class="livro" data-id="2">Iracema</button>
+      <div class="card" onclick="abrirLivro(1)">Destaque da semana</div>
+      <button id="exportar">Exportar lista</button>
+    </section>
+    <section class="view" id="v-emprestimos">
+      <h2>Seus empréstimos</h2>
+    </section>
+    <section class="view" id="v-historico">
+      <h2>Histórico</h2>
+    </section>
+  </main>
+  <script src="js/app.js"></script>
+</body>
+</html>

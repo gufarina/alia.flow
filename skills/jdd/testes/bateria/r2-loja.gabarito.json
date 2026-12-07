@@ -1,0 +1,38 @@
+{
+ "app": "r2-loja",
+ "tipo": "react",
+ "defeitos": [
+  {
+   "classe": "SEM AÇÃO",
+   "arquivo": "src/cabecalho.tsx",
+   "linha": 10
+  },
+  {
+   "classe": "REPETIDA",
+   "arquivo": "src/carrinho.tsx",
+   "linha": 5
+  },
+  {
+   "classe": "VAZIO",
+   "arquivo": "src/carrinho.tsx",
+   "linha": 10
+  },
+  {
+   "classe": "VOLTAR PERDE",
+   "arquivo": "src/produto.tsx",
+   "linha": 5
+  }
+ ],
+ "armadilhas": [
+  {
+   "descricao": "fundo do aviso fecha no clique e no Esc",
+   "arquivo": "src/app.tsx",
+   "linha": 22
+  },
+  {
+   "descricao": "produto da lista ligado por map",
+   "arquivo": "src/catalogo.tsx",
+   "linha": 7
+  }
+ ]
+}

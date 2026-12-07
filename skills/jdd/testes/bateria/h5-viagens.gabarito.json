@@ -1,0 +1,33 @@
+{
+ "app": "h5-viagens",
+ "tipo": "html",
+ "defeitos": [
+  {
+   "classe": "SEM AÇÃO",
+   "arquivo": "index.html",
+   "linha": 7
+  },
+  {
+   "classe": "SEM TECLADO",
+   "arquivo": "index.html",
+   "linha": 11
+  },
+  {
+   "classe": "VAZIO",
+   "arquivo": "index.html",
+   "linha": 13
+  },
+  {
+   "classe": "ÓRFÃ",
+   "arquivo": "index.html",
+   "linha": 18
+  }
+ ],
+ "armadilhas": [
+  {
+   "descricao": "link de navegação por href",
+   "arquivo": "index.html",
+   "linha": 5
+  }
+ ]
+}

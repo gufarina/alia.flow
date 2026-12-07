@@ -1,0 +1,28 @@
+{
+ "app": "h4-academia",
+ "tipo": "html",
+ "defeitos": [
+  {
+   "classe": "REPETIDA",
+   "arquivo": "index.html",
+   "linha": 12
+  },
+  {
+   "classe": "SEM AÇÃO",
+   "arquivo": "index.html",
+   "linha": 21
+  },
+  {
+   "classe": "VOLTAR PERDE",
+   "arquivo": "index.html",
+   "linha": 17
+  }
+ ],
+ "armadilhas": [
+  {
+   "descricao": "dias ligados por forEach",
+   "arquivo": "index.html",
+   "linha": 14
+  }
+ ]
+}

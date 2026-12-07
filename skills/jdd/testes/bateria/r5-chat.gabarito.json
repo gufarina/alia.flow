@@ -1,0 +1,33 @@
+{
+ "app": "r5-chat",
+ "tipo": "react",
+ "defeitos": [
+  {
+   "classe": "VAZIO",
+   "arquivo": "src/app.tsx",
+   "linha": 18
+  },
+  {
+   "classe": "SEM TECLADO",
+   "arquivo": "src/conversas.tsx",
+   "linha": 5
+  },
+  {
+   "classe": "ÓRFÃ",
+   "arquivo": "src/perfil.tsx",
+   "linha": 1
+  },
+  {
+   "classe": "VOLTAR PERDE",
+   "arquivo": "src/conversa.tsx",
+   "linha": 4
+  }
+ ],
+ "armadilhas": [
+  {
+   "descricao": "fundo do modal fecha no clique e no Esc",
+   "arquivo": "src/app.tsx",
+   "linha": 20
+  }
+ ]
+}

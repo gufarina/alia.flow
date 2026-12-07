@@ -1,0 +1,38 @@
+{
+ "app": "r3-agenda",
+ "tipo": "react",
+ "defeitos": [
+  {
+   "classe": "VAZIO",
+   "arquivo": "src/hoje.tsx",
+   "linha": 7
+  },
+  {
+   "classe": "SEM TECLADO",
+   "arquivo": "src/hoje.tsx",
+   "linha": 8
+  },
+  {
+   "classe": "SEM AÇÃO",
+   "arquivo": "src/semana.tsx",
+   "linha": 7
+  },
+  {
+   "classe": "ÓRFÃ",
+   "arquivo": "src/arquivo.tsx",
+   "linha": 1
+  }
+ ],
+ "armadilhas": [
+  {
+   "descricao": "botão dentro de link",
+   "arquivo": "src/hoje.tsx",
+   "linha": 9
+  },
+  {
+   "descricao": "Apagar recebe a ação do pai por prop",
+   "arquivo": "src/evento.tsx",
+   "linha": 2
+  }
+ ]
+}

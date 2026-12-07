@@ -1,0 +1,33 @@
+{
+ "app": "h1-biblioteca",
+ "tipo": "html",
+ "defeitos": [
+  {
+   "classe": "SEM AÇÃO",
+   "arquivo": "index.html",
+   "linha": 8
+  },
+  {
+   "classe": "SEM TECLADO",
+   "arquivo": "index.html",
+   "linha": 14
+  },
+  {
+   "classe": "VAZIO",
+   "arquivo": "index.html",
+   "linha": 15
+  },
+  {
+   "classe": "ÓRFÃ",
+   "arquivo": "index.html",
+   "linha": 20
+  }
+ ],
+ "armadilhas": [
+  {
+   "descricao": "livros ligados por forEach",
+   "arquivo": "index.html",
+   "linha": 12
+  }
+ ]
+}

@@ -1,0 +1,33 @@
+{
+ "app": "h2-banco",
+ "tipo": "html",
+ "defeitos": [
+  {
+   "classe": "REPETIDA",
+   "arquivo": "index.html",
+   "linha": 20
+  },
+  {
+   "classe": "SEM AÇÃO",
+   "arquivo": "index.html",
+   "linha": 6
+  },
+  {
+   "classe": "VOLTAR PERDE",
+   "arquivo": "index.html",
+   "linha": 17
+  }
+ ],
+ "armadilhas": [
+  {
+   "descricao": "fundo do aviso fecha no clique e no Esc",
+   "arquivo": "index.html",
+   "linha": 23
+  },
+  {
+   "descricao": "lançamento ligado pelo escutador único",
+   "arquivo": "index.html",
+   "linha": 14
+  }
+ ]
+}

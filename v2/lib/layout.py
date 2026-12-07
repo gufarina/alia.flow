@@ -124,6 +124,9 @@ def _segmento(perfil: str, rel: list[str], i: int, e_dir: bool, pref: str = "") 
                 return _v("R2", rel, i, "uma pasta de topo existente (" + ", ".join(x for x in pf["raiz_pastas"] if not x.startswith("."))
                           + "); trabalho datado numa subpasta AAAA-MM-DD-tema/ de docs/, dado de Client em clients/<id>/", pref)
             return _v("R1", rel, i, dest[_tipo(seg)], pref)
+    if i >= 2 and perfil in ("client", "oficina") and rel[0].lower() == "artifacts" and (
+            re.match(M["artifacts_projeto"], rel[1]) or re.match(M["artifacts_task"], rel[1]) or rel[1].lower() in M["artifacts_reservadas"]):
+        return None  # conteudo DENTRO de artifacts/<projeto valido>/ e material de trabalho do Client: livre (so o nome da pasta de projeto e regra, C5)
     if e_dir and re.search(M["coringa"], low):
         return _v("C10" if perfil == "client" else "R11", rel, i, "pasta com nome do ASSUNTO (nada de tmp/misc/novo/final/copy/recovered)", pref)
     if perfil in ("client", "oficina") and i == 1 and rel[0].lower() == "artifacts":

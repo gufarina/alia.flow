@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="pt-BR">
+<body>
+  <nav>
+    <button data-act="ir" data-alvo="lista">Receitas</button>
+    <span class="atalho" onclick="irPara('busca')">Buscar</span>
+  </nav>
+  <section class="view on" id="v-lista">
+    <button data-act="favoritar">Favoritar</button>
+    <button onclick="avaliar()">Avaliar</button>
+  </section>
+  <section class="view" id="v-busca">
+    <form id="formBusca"><input name="q"><button>Procurar</button></form>
+  </section>
+  <section class="view" id="v-imprimir">
+    <h2>Versão para imprimir</h2>
+  </section>
+  <script src="js/app.js"></script>
+</body>
+</html>

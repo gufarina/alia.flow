@@ -111,6 +111,13 @@ try:
     check("C5: artifact solto direto em artifacts/ bloqueia", regra("clients/zeta/artifacts/solto.md") == "C5")
     check("C5: pasta de projeto sem data bloqueia e sugere slug-AAAA-MM-DD", regra("clients/zeta/artifacts/landing/a.md") == "C5" and "landing-20" in v("clients/zeta/artifacts/landing/a.md")["msg"])
     check("C5: slug-AAAA-MM-DD, coordination e TASK-N (entrega delegada) passam", regra("clients/zeta/artifacts/lp-2026-10-02/a.md") == "" and regra("clients/zeta/artifacts/coordination/a.json") == "" and regra("clients/zeta/artifacts/TASK-9/e.md") == "")
+    check("C5: conteudo DENTRO de artifacts/<proj>-AAAA-MM-DD/ e livre (PascalCase, _c, coringa); projeto sem data ainda reprova",
+          regra("clients/zeta/artifacts/proj-2026-10-01/_c/ArteMapa.tsx") == "" and regra("clients/zeta/artifacts/proj-2026-10-01/tmp/X Y.txt") == ""
+          and regra("clients/zeta/artifacts/TASK-9/_c/ArteMapa.tsx") == "" and regra("clients/zeta/artifacts/semdata/_c/ArteMapa.tsx") == "C5"
+          and regra("clients/zeta/docs/_c/ArteMapa.tsx") == "R3")
+    os.makedirs(os.path.join(ST, "clients/zeta/artifacts/proj-2026-10-01/_c"), exist_ok=True)
+    touch(os.path.join(ST, "clients/zeta/artifacts/proj-2026-10-01/_c/ArteMapa.tsx"))
+    check("sweep: conteudo livre dentro de artifacts/<proj valido> nao aparece como novo", not any("ArteMapa" in l for l in layout.sweep(ST)))
     check("nome sem extensao no fim pode ser PASTA: artifacts/slug-AAAA-MM-DD passa, artifacts/sem-data continua bloqueado",
           regra("clients/zeta/artifacts/proj-beta-2026-10-02") == "" and regra("clients/zeta/artifacts/proj-sem-data") == "C5")
     check("C6: _backups dentro do Client bloqueia (vai para _backups/ do estudio)", regra("clients/zeta/_backups/x.zip") == "C6")

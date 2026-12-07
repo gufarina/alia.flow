@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="pt-BR">
+<body>
+  <header>
+    <select id="contaTopo"><option value="cc">Conta corrente</option><option value="pp">Poupança</option></select>
+    <button id="ajuda">Ajuda</button>
+  </header>
+  <nav>
+    <button data-v="extrato">Extrato</button>
+    <button data-v="pix">Pix</button>
+  </nav>
+  <section class="view on" id="v-extrato">
+    <input id="mes" placeholder="Mês">
+    <button class="lanc" data-lanc="1">Mercado</button>
+  </section>
+  <section class="view" id="v-lancamento">
+    <button id="voltarExtrato">Voltar</button>
+  </section>
+  <section class="view" id="v-pix">
+    <select id="contaPix"><option value="cc">Conta corrente</option><option value="pp">Poupança</option></select>
+    <button id="enviarPix">Enviar</button>
+  </section>
+  <div class="fundo" id="modal" onclick="fecharModal()"><p>Aviso</p></div>
+  <script src="js/app.js"></script>
+</body>
+</html>
