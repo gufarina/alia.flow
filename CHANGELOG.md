@@ -18,6 +18,10 @@ testado na instancia viva (a instancia aplicada) antes de fechar. Um update = um
 reversivel. Fluxo: alterar engine -> bump VERSION -> entrada no CHANGELOG -> smoke-test-studio
 ALL GREEN -> tag.
 
+## [2.6.6] - 2026-12-07
+
+- Fechamento de Task não se reprova mais pelo MAP.md que ele mesmo recria (frescor ignora o índice gerado na conferência da base de documentos)
+
 ## [2.6.5] - 2026-12-07
 
 - Skill jornada-primeiro renomeada para jdd (Journey-Driven Design), 4.1.0: consultiva por padrão (indica a mudança, blueprint da jornada e plano); modo COORDENAR, quando pedido, delega as correções, prova no app e entrega report do que foi feito e alterado (modelos/report.md).

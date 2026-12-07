@@ -194,6 +194,16 @@ try:
     r = frescor.avaliar_client(d, "cdoc")
     check("NEGATIVO: .md mais novo que a alimentacao da base = VELHO, com o como",
           r["veredito"] == "VELHO" and "base de conhecimento desatualizada" in motivos(r) and any("alimentador" in c for c in r["como"]))
+    # TASK-1270: MAP.md regravado pelo proprio fechamento (kb-index) nao conta como doc mudado
+    os.remove(os.path.join(dd, "nova.md"))
+    toca(os.path.join(kdd, "MAP.md"), dias=-1)
+    r = frescor.avaliar_client(d, "cdoc")
+    check("MAP.md mais novo que a marca da base NAO conta (gerado pelo fechamento)", r["base_externa"]["mudaram"] == 0 and r["base_externa"]["veredito"] == "OK")
+    toca(os.path.join(dd, "nova.md"), dias=-1)
+    r = frescor.avaliar_client(d, "cdoc")
+    check("outro .md mais novo que a marca continua contando (so o MAP.md e ignorado)", r["base_externa"]["mudaram"] == 1 and r["base_externa"]["veredito"] == "VELHO")
+    os.remove(os.path.join(dd, "nova.md"))
+    os.remove(os.path.join(kdd, "MAP.md"))
 
     # fechamento: refaz indice, marca mapa, grava topo, so fecha em dia
     indexador(d, ok=True)

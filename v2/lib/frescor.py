@@ -150,7 +150,8 @@ def _checar_base_externa(studio_root: str, client_id: str, client_dir: str) -> d
     for root, dirs, files in os.walk(client_dir):
         dirs[:] = [d for d in dirs if d not in ("graphify-out", "_backups", "node_modules", "cache", ".git", "loop-reports", "dist")]
         for fn in files:
-            if fn.lower().endswith(".md") and (_mtime(os.path.join(root, fn)) or 0) > mt:
+            # MAP.md e regravado pelo proprio fechamento (kb-index): nao conta como doc mudado
+            if fn.lower().endswith(".md") and fn not in INDICE_GERADO and (_mtime(os.path.join(root, fn)) or 0) > mt:
                 mudaram += 1
     return {"veredito": "VELHO" if mudaram else "OK", "mudaram": mudaram,
             "data": datetime.fromtimestamp(mt).strftime("%Y-%m-%d")}
