@@ -61,6 +61,7 @@ _COMANDO_ENTRE_CRASES_RE = re.compile(r"`([^`]+)`")
 _CAMINHO_TOKEN_RE = re.compile(
     r"[^\s`]*[/\\][^\s`]*\.[A-Za-z0-9]+(?::\d+(?:-\d+)?|#L\d+(?:-L?\d+)?)?"
 )
+_PLACEHOLDER_RE = re.compile(r"<[^<>]+>")  # molde colado sem editar (`<comando que reproduz>`)
 _SUFIXO_LINHA_RE = re.compile(r"(:\d+(?:-\d+)?|#L\d+(?:-L?\d+)?)$")
 
 
@@ -149,6 +150,10 @@ def validar_parecer(texto: str, parecer_path: str | None = None) -> dict:
         if not evidencia:
             problemas.append(f"criterio '{rotulo}' sem linha de evidencia logo abaixo")
             continue
+        if _PLACEHOLDER_RE.search(evidencia):
+            problemas.append(f"criterio '{rotulo}' com evidencia ainda em placeholder `<...>` (molde colado sem editar): "
+                             "troque pela prova real, um comando entre crases ou um caminho que existe")
+            continue
         if (rotulo in CRITERIOS_QUE_EXIGEM_PONTEIRO and valor.upper() == "PASS"
                 and not _tem_ponteiro_verificavel(evidencia, dir_parecer)):
             problemas.append(
@@ -180,6 +185,16 @@ def validar_parecer(texto: str, parecer_path: str | None = None) -> dict:
                           "(CONCERN nunca vira PASS, quality-gate.md)")
 
     return {"problemas": problemas, "criterios": criterios, "veredito": veredito}
+
+
+def modelo() -> str:
+    """Molde de parecer valido (os 7 rotulos + evidencia + veredito), para o revisor nao descobrir o formato por recusa."""
+    out = []
+    for r in TODOS_CRITERIOS:
+        ev = "`<comando que reproduz>` ou caminho/existente.md:10" if r in CRITERIOS_QUE_EXIGEM_PONTEIRO else "<prova em uma linha>"
+        out += [f"{r}: PASS", f"evidencia: {ev}", ""]
+    out.append("veredito: PASS")
+    return chr(10).join(out)
 
 
 def _print(obj: dict) -> None:
@@ -219,11 +234,17 @@ def registrar(task: str, parecer: str, session: str = "", ledger_path: str = "")
 
 def main() -> int:
     parser = argparse.ArgumentParser(prog="gate.py")
-    parser.add_argument("--task", required=True)
-    parser.add_argument("--parecer", required=True, help="caminho do arquivo .md com o parecer")
+    parser.add_argument("--task", default="")
+    parser.add_argument("--parecer", default="", help="caminho do arquivo .md com o parecer")
+    parser.add_argument("--modelo", action="store_true", help="imprime um parecer valido de molde e sai")
     parser.add_argument("--session", default="", help="session_id do host, se conhecido")
     parser.add_argument("--ledger", default="", help="caminho do ledger (teste); default = paths.ledger_path()")
     args = parser.parse_args()
+    if args.modelo:
+        sys.stdout.write(modelo() + chr(10))
+        return 0
+    if not (args.task and args.parecer):
+        parser.error("--task e --parecer sao obrigatorios (molde do parecer: --modelo)")
     codigo, obj = registrar(args.task, args.parecer, args.session, args.ledger)
     _print(obj)
     return codigo

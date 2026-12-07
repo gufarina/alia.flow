@@ -550,6 +550,36 @@ def mermaid(mapa):
     return "\n".join(linhas) + "\n"
 
 
+RE_TABELA = re.compile(r"[.]from[(]\s*[\x27\x22]([\w.-]+)[\x27\x22]")
+RE_API = re.compile(r"fetch[(]\s*[`\x27\x22](/[\w/.${}-]+)")
+RE_SERVICO = re.compile(r"from\s*[\x27\x22][^\x27\x22]*/(?:services?|api)/([\w-]+)[\x27\x22]")
+
+
+def teia(mapa, raiz):
+    """Fios que o código mostra, no formato da tabela de fios do JORNADA.md (de | fio | para)."""
+    fios = ["| de | fio | para |", "|---|---|---|"]
+    vistos = set()
+
+    def add(de, fio, para):
+        if (de, fio, para) not in vistos:
+            vistos.add((de, fio, para))
+            fios.append(f"| {de} | {fio} | {para} |")
+
+    for tid, t in sorted(mapa["telas"].items()):
+        for s in t["saidas"]:
+            if s in mapa["telas"]:
+                add(tid, "leva a", s)
+        try:
+            with open(os.path.join(raiz, t["arquivo"]), encoding="utf-8", errors="replace") as fh:
+                txt = fh.read()
+        except OSError:
+            continue
+        for rx in (RE_TABELA, RE_API, RE_SERVICO):
+            for m in rx.finditer(txt):
+                add(tid, "usa", m.group(1))
+    return fios
+
+
 def main(argv=None):
     try:
         sys.stdout.reconfigure(encoding="utf-8")
@@ -557,8 +587,9 @@ def main(argv=None):
         pass
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("raiz")
-    ap.add_argument("--foco", default="", help="palavras separadas por vírgula (nome de tela, arquivo ou estado)")
+    ap.add_argument("--foco", nargs="+", default=[], help="palavras separadas por vírgula ou por espaço (nome de tela, arquivo ou estado)")
     ap.add_argument("--saida", default="", help="pasta para mapa.json e mapa.mmd")
+    ap.add_argument("--teia", action="store_true", help="só os fios que o código mostra (de | fio | para), para colar na Teia")
     ap.add_argument("--max-linhas", type=int, default=40)
     a = ap.parse_args(argv)
     if not os.path.isdir(a.raiz):
@@ -576,7 +607,10 @@ def main(argv=None):
         print("NENHUMA TELA ACHADA: o app não usa estado === 'valor' && <Tela/>, <Route>, rotas em objeto "
               "nem app/page do Next. Caia para o degrau LIDO manual (escada-e-contrato.md).")
         return 3
-    foco = [f.strip().lower() for f in a.foco.split(",") if f.strip()]
+    if a.teia:
+        print("\n".join(teia(mapa, raiz)))
+        return 0
+    foco = [f.strip().lower() for f in ",".join(a.foco).split(",") if f.strip()]
     linhas = resumo(mapa, foco, a.max_linhas)
     if mapa["confianca"]["nivel"] == "baixa":
         linhas = ["MAPA SUSPEITO: " + "; ".join(mapa["confianca"]["motivos"]) +

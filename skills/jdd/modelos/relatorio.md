@@ -26,6 +26,13 @@ o `auditar.py` ACUSA ou o que um teste de jornada provou; o resto fica em A conf
   devolve `FALHOU: <o que ela vê>` enquanto o defeito existe e `PASSOU` depois do conserto.
   Receita em `referencias/escada-e-contrato.md`.
 
+## Melhorias
+Não são defeitos (guia: `referencias/melhorias.md`). Tipos: atalho, objeto, bastidor, pico, fim, passagem.
+Sem melhoria: `nenhuma: <motivo de 20+ letras>`.
+
+| # | tipo | ganho | custo | onde mexe |
+|---|---|---|---|---|
+
 ## A conferir
 - <suspeita>: o que observar para decidir (ou: nenhum)
 

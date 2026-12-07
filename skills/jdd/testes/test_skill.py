@@ -181,7 +181,7 @@ class Skill(unittest.TestCase):
 
     def test_mutante_especialista_manda_rodar_script(self):
         d = os.path.join(tempfile.mkdtemp(), "skill")
-        shutil.copytree(RAIZ, d, ignore=shutil.ignore_patterns("testes", "__pycache__"))
+        shutil.copytree(RAIZ, d, ignore=shutil.ignore_patterns("testes", "__pycache__", "kit"))
         trocar(os.path.join(d, "SKILL.md"), "Você INTERPRETA o pacote; não varre o código.",
                "Você INTERPRETA o pacote. Rode python scripts/mapa_telas.py antes.")
         p = subprocess.run([sys.executable, "-I", os.path.join(d, "scripts", "checar_skill.py")],
@@ -191,7 +191,7 @@ class Skill(unittest.TestCase):
 
     def test_mutante_link_morto(self):
         d = os.path.join(tempfile.mkdtemp(), "skill")
-        shutil.copytree(RAIZ, d, ignore=shutil.ignore_patterns("testes", "__pycache__"))
+        shutil.copytree(RAIZ, d, ignore=shutil.ignore_patterns("testes", "__pycache__", "kit"))
         trocar(os.path.join(d, "SKILL.md"), "`referencias/regras.md`", "`referencias/regras-sumiu.md`")
         p = subprocess.run([sys.executable, "-I", os.path.join(d, "scripts", "checar_skill.py")],
                            capture_output=True, text=True, encoding="utf-8")
@@ -515,7 +515,8 @@ class Bateria4(unittest.TestCase):
                 "# Auditoria", "Código: h1-biblioteca", "", "## Inventário", "| tela | chega de | vai para | ação principal |",
                 "|---|---|---|---|", "| v-acervo | INICIAL | v-emprestimos | escolher livro |", "", "## Achados",
                 "| # | tela | classe | gravidade | onde | teste | correção |", "|---|---|---|---|---|---|---|",
-                f"| 1 | menu | SEM AÇÃO | atrapalha | {onde} | t.js | ligar o interruptor |", extra, "## A conferir", "- nenhum", ""]))
+                f"| 1 | menu | SEM AÇÃO | atrapalha | {onde} | t.js | ligar o interruptor |", extra, "## Melhorias",
+                "nenhuma: o fluxo de teste já é o mais curto possível", "", "## A conferir", "- nenhum", ""]))
         return rodar("checar_jornada.py", rel, "--codigo", os.path.join(BATERIA, "h1-biblioteca"))
 
     def test_portao_aprova_teste_que_falha_no_app(self):
@@ -537,6 +538,480 @@ class Bateria4(unittest.TestCase):
         cod, out = self.portao(TESTE_TGL, onde="index.html:999", extra=linhas)
         self.assertIn("não tem a linha 999", out)
         self.assertIn("6 achados", out)
+
+
+class Blueprint(unittest.TestCase):
+    EXEMPLO = os.path.join(RAIZ, "modelos", "JORNADA.exemplo.md")
+
+    def mutante(self, velho, novo):
+        d = tempfile.mkdtemp()
+        dest = os.path.join(d, "JORNADA.md")
+        shutil.copy(self.EXEMPLO, dest)
+        trocar(dest, velho, novo)
+        return rodar("checar_blueprint.py", dest)
+
+    def test_exemplo_aprova(self):
+        cod, out = rodar("checar_blueprint.py", self.EXEMPLO)
+        self.assertEqual(cod, 0, out)
+
+    def test_modelo_vazio_reprova(self):
+        cod, out = rodar("checar_blueprint.py", os.path.join(RAIZ, "modelos", "JORNADA.md"))
+        self.assertEqual(cod, 1, out)
+
+    def test_mutante_sem_frase_de_trabalho(self):
+        cod, out = self.mutante("Frase: Quando comprei sementes e não sei o que plantar agora, quero um calendário do meu clima, para colher sem perder a safra.", "Frase: ajudar a plantar.")
+        self.assertEqual(cod, 1, out)
+        self.assertIn("frase", out)
+
+    def test_mutante_sem_passos_do_momento_de_valor(self):
+        cod, out = self.mutante(" · passos até ele: 2", "")
+        self.assertEqual(cod, 1, out)
+        self.assertIn("Momento de valor", out)
+
+    def test_mutante_tela_sem_estado_de_erro(self):
+        cod, out = self.mutante("pela metade: só alguns meses, avisa; erro: explica e guarda o bairro;", "pela metade: só alguns meses, avisa;")
+        self.assertEqual(cod, 1, out)
+        self.assertIn("sem a situação 'erro'", out)
+
+    def test_mutante_sem_pico(self):
+        cod, out = self.mutante("Pico: primeiro valor", "Pico: ")
+        self.assertEqual(cod, 1, out)
+        self.assertIn("Pico", out)
+
+    def test_mutante_sem_fim_de_fluxo(self):
+        cod, out = self.mutante("Fim de cada fluxo: confirma o que foi feito e sugere a próxima planta do calendário.", "Fim de cada fluxo: ")
+        self.assertEqual(cod, 1, out)
+        self.assertIn("Fim de cada fluxo", out)
+
+    def test_mutante_etapa_sem_bastidor(self):
+        cod, out = self.mutante("| sai | resumo da colheita | arquiva o canteiro e guarda o histórico |" + chr(10), "")
+        self.assertEqual(cod, 1, out)
+        self.assertIn("sem linha de bastidor", out)
+
+    def test_mutante_tela_solta(self):
+        cod, out = self.mutante("| Lembretes | Canteiro | Canteiro |", "| Lembretes |  | Canteiro |")
+        self.assertEqual(cod, 1, out)
+        self.assertIn("tela solta", out)
+
+    def test_mutante_promessa_sem_tela(self):
+        cod, out = self.mutante('| "Lembretes na hora certa" | Lembretes |', '| "Lembretes na hora certa" | Alarmes |')
+        self.assertEqual(cod, 1, out)
+        self.assertIn("não está no inventário", out)
+
+    def test_mutante_melhorias_vazia(self):
+        d = tempfile.mkdtemp()
+        dest = os.path.join(d, "JORNADA.md")
+        with open(self.EXEMPLO, encoding="utf-8") as fh:
+            t = fh.read()
+        i, j = t.index("## Melhorias"), t.index("## Achados")
+        with open(dest, "w", encoding="utf-8") as fh:
+            fh.write(t[:i] + "## Melhorias" + chr(10)*2 + t[j:])
+        cod, out = rodar("checar_blueprint.py", dest)
+        self.assertEqual(cod, 1, out)
+        self.assertIn("Melhorias", out)
+        with open(dest, "w", encoding="utf-8") as fh:
+            fh.write(t[:i] + "## Melhorias" + chr(10) + "nenhuma: fluxo já mínimo, sem objeto duplicado" + chr(10)*2 + t[j:])
+        self.assertEqual(rodar("checar_blueprint.py", dest)[0], 0)
+
+    def test_relatorio_sem_melhorias_reprova_no_portao(self):
+        d = tempfile.mkdtemp()
+        rel = os.path.join(d, "r.md")
+        with open(rel, "w", encoding="utf-8") as fh:
+            fh.write(chr(10).join(["# R", "Código: x", "", "## Inventário", "| tela | chega de | vai para | ação principal |",
+                                   "|---|---|---|---|", "| a | INICIAL | b | c |", "", "## Achados", "nenhum", "",
+                                   "## A conferir", "- nenhum", ""]))
+        cod, out = rodar("checar_jornada.py", rel, "--codigo", d)
+        self.assertEqual(cod, 1, out)
+        self.assertIn("Melhorias", out)
+
+
+class RegrasNovas(unittest.TestCase):
+    """R04, R07, R08, R09, R13, R14 e pico tardio: cada uma com mutante (FAIL) e caso que passa."""
+    EXEMPLO = os.path.join(RAIZ, "modelos", "JORNADA.exemplo.md")
+
+    def audita(self, codigo):
+        d = tempfile.mkdtemp()
+        with open(os.path.join(d, "lista.tsx"), "w", encoding="utf-8") as fh:
+            fh.write(codigo)
+        sys.path.insert(0, SCRIPTS)
+        import auditar
+        r = auditar.auditar(d)
+        return ({x["classe"] for x in r["acusa"]}, {x["classe"] for x in r["conferir"]})
+
+    def bp(self, velho, novo):
+        d = tempfile.mkdtemp()
+        dest = os.path.join(d, "JORNADA.md")
+        shutil.copy(self.EXEMPLO, dest)
+        trocar(dest, velho, novo)
+        return rodar("checar_blueprint.py", dest)
+
+    # R18: caminho infeliz (cada classe: mutante acusa em A CONFERIR, versão corrigida passa)
+    def test_r18_data_sem_error_vai_para_conferir(self):
+        _, conf = self.audita("export async function f(sbClient){ const { data } = await sbClient.from('profiles').select('*'); return data }")
+        self.assertIn("ERRO DESCARTADO", conf)
+
+    def test_r18_error_tratado_passa(self):
+        _, conf = self.audita("export async function f(sbClient){ const { data, error } = await sbClient.from('profiles').select('*'); if (error) throw error; return data }")
+        self.assertNotIn("ERRO DESCARTADO", conf)
+
+    def test_r18_gate_sem_is_error_vai_para_conferir(self):
+        _, conf = self.audita("export function useGate(){ const q = useQuery({}); if (q.isLoading) return { loading: true }; return { blocked: !q.data } }")
+        self.assertIn("GATE SEM ESTADO DE ERRO", conf)
+
+    def test_r18_gate_com_is_error_passa(self):
+        _, conf = self.audita("export function useGate(){ const q = useQuery({}); if (q.isLoading) return { loading: true }; if (q.isError) return { failed: true }; return { blocked: !q.data } }")
+        self.assertNotIn("GATE SEM ESTADO DE ERRO", conf)
+
+    def test_r18_trava_que_so_zera_uma_vez_vai_para_conferir(self):
+        _, conf = self.audita("export function A(){ const semPerfilRef = useRef(false); useEffect(() => { semPerfilRef.current = false }, [slug]); function on(){ if (semPerfilRef.current) return; semPerfilRef.current = true } return null }")
+        self.assertIn("TRAVA PRESA", conf)
+
+    def test_r18_atalho_de_teste_sem_dev_vai_para_conferir(self):
+        _, conf = self.audita("export function L(){ const login = email === 'quicktest' ? 'quicktest@acme.demo' : email; return null }")
+        self.assertIn("ATALHO DE TESTE", conf)
+
+    def test_r18_atalho_de_teste_com_dev_passa(self):
+        _, conf = self.audita("export function L(){ const login = import.meta.env.DEV && email === 'quicktest' ? 'quicktest@acme.demo' : email; return null }")
+        self.assertNotIn("ATALHO DE TESTE", conf)
+
+    # R07: código
+    def test_r07_catch_vazio_acusa(self):
+        acusa, _ = self.audita("export function A(){ async function s(){ try { await api() } catch (e) {} } return <button onClick={s}>Salvar</button> }")
+        self.assertIn("ERRO ENGOLIDO", acusa)
+
+    def test_r07_catch_que_avisa_passa(self):
+        acusa, conf = self.audita("export function A(){ async function s(){ try { await api() } catch (e) { setErro('Não salvou, tente de novo') } } return <button onClick={s}>Salvar</button> }")
+        self.assertNotIn("ERRO ENGOLIDO", acusa)
+        self.assertNotIn("ERRO SÓ NO CONSOLE", conf)
+
+    def test_r07_so_console_vai_para_conferir(self):
+        acusa, conf = self.audita("export function A(){ async function s(){ try { await api() } catch (e) { console.error(e) } } return <button onClick={s}>Salvar</button> }")
+        self.assertIn("ERRO SÓ NO CONSOLE", conf)
+        self.assertNotIn("ERRO SÓ NO CONSOLE", acusa)
+
+    # R08: código
+    def test_r08_sucesso_antes_do_await_confere(self):
+        nl = chr(10)
+        _, conf = self.audita(nl.join(["async function s(){", "  toast('Salvo com sucesso')", "  await api()", "}",
+                                       "export const A = () => <button onClick={s}>Salvar</button>"]))
+        self.assertIn("SUCESSO ANTES DA RESPOSTA", conf)
+
+    def test_r08_sucesso_depois_do_await_passa(self):
+        nl = chr(10)
+        _, conf = self.audita(nl.join(["async function s(){", "  await api()", "  toast('Salvo com sucesso')", "}",
+                                       "export const A = () => <button onClick={s}>Salvar</button>"]))
+        self.assertNotIn("SUCESSO ANTES DA RESPOSTA", conf)
+
+    # R04: código
+    def test_r04_dois_primarios_confere(self):
+        _, conf = self.audita('export const A = () => <div><button className="btn-primary" onClick={a}>Um</button><button className="btn-primary" onClick={b}>Dois</button></div>')
+        self.assertIn("AÇÃO PRINCIPAL DUPLA", conf)
+
+    def test_r04_um_primario_passa(self):
+        _, conf = self.audita('export const A = () => <div><button className="btn-primary" onClick={a}>Um</button><button onClick={b}>Dois</button></div>')
+        self.assertNotIn("AÇÃO PRINCIPAL DUPLA", conf)
+
+    # R09: código
+    def test_r09_rotas_sem_curinga_confere(self):
+        _, conf = self.audita('export const A = () => <Routes><Route path="/a" element={<X/>}/></Routes>')
+        self.assertIn("ENTRADA DIRETA", conf)
+
+    def test_r09_rota_curinga_passa(self):
+        _, conf = self.audita('export const A = () => <Routes><Route path="/a" element={<X/>}/><Route path="*" element={<Y/>}/></Routes>')
+        self.assertNotIn("ENTRADA DIRETA", conf)
+
+    # R13: código
+    def test_r13_remover_sem_confirmar_confere(self):
+        _, conf = self.audita("export const A = () => <button onClick={() => setItens([])}>Remover tudo</button>")
+        self.assertIn("DESTRUTIVO SEM VOLTA", conf)
+
+    def test_r13_com_desfazer_passa(self):
+        _, conf = self.audita("export const A = () => <div><button onClick={() => setItens([])}>Remover tudo</button><button onClick={desfazer}>Desfazer</button></div>")
+        self.assertNotIn("DESTRUTIVO SEM VOLTA", conf)
+
+    # blueprint
+    def test_r04_blueprint_duas_acoes(self):
+        cod, out = self.bp("| Plantar |", "| Plantar e regar |")
+        self.assertEqual(cod, 1, out)
+        self.assertIn("R04", out)
+
+    def test_r07_blueprint_erro_sem_saida(self):
+        cod, out = self.bp("erro: sem rede, tenta de novo;", "erro: deu problema;")
+        self.assertEqual(cod, 1, out)
+        self.assertIn("R07", out)
+
+    def test_r08_blueprint_carregando_mente(self):
+        cod, out = self.bp("carregando: esqueleto; pela metade: sem bairro", "carregando: salvo com sucesso; pela metade: sem bairro")
+        self.assertEqual(cod, 1, out)
+        self.assertIn("R08", out)
+
+    def test_r09_blueprint_entrada_direta_sem_resposta(self):
+        cod, out = self.bp("| Planta | abre direto; se foi removida, avisa e leva ao Canteiro |", "| Planta | tanto faz |")
+        self.assertEqual(cod, 1, out)
+        self.assertIn("R09", out)
+
+    def test_r13_blueprint_destrutivo_sem_volta(self):
+        cod, out = self.bp("remover pede confirmar e oferece desfazer |", "remover direto |")
+        self.assertEqual(cod, 1, out)
+        self.assertIn("R13", out)
+
+    def test_r14_blueprint_voltar_sem_resposta(self):
+        cod, out = self.bp("| devolve a aba e a posição da lista |", "| volta |")
+        self.assertEqual(cod, 1, out)
+        self.assertIn("R14", out)
+
+    def test_regras_por_tela_ausente_reprova(self):
+        d = tempfile.mkdtemp()
+        dest = os.path.join(d, "JORNADA.md")
+        with open(self.EXEMPLO, encoding="utf-8") as fh:
+            t = fh.read()
+        i, j = t.index("## Regras por tela"), t.index("## Bastidor")
+        with open(dest, "w", encoding="utf-8") as fh:
+            fh.write(t[:i] + t[j:])
+        cod, out = rodar("checar_blueprint.py", dest)
+        self.assertEqual(cod, 1, out)
+        self.assertIn("Regras por tela", out)
+
+    def test_pico_na_ultima_etapa_reprova(self):
+        cod, out = self.bp("Pico: primeiro valor", "Pico: sai")
+        self.assertEqual(cod, 1, out)
+        self.assertIn("pico tardio", out)
+
+    def test_pico_depois_do_valor_reprova(self):
+        cod, out = self.bp("Pico: primeiro valor", "Pico: hábito")
+        self.assertEqual(cod, 1, out)
+        self.assertIn("pico tardio", out)
+
+    def test_pico_no_valor_passa(self):
+        cod, out = rodar("checar_blueprint.py", self.EXEMPLO)
+        self.assertEqual(cod, 0, out)
+
+
+class Teia(unittest.TestCase):
+    """Teia: um mutante por tipo de vão, mais o vão declarado que passa."""
+    EXEMPLO = os.path.join(RAIZ, "modelos", "JORNADA.exemplo.md")
+
+    def bp(self, *pares):
+        d = tempfile.mkdtemp()
+        dest = os.path.join(d, "JORNADA.md")
+        shutil.copy(self.EXEMPLO, dest)
+        for velho, novo in pares:
+            trocar(dest, velho, novo)
+        return rodar("checar_blueprint.py", dest)
+
+    def tira(self, linha):
+        return (linha + chr(10), "")
+
+    def test_vao_promessa_sem_tela(self):
+        cod, out = self.bp(("| Lembretes na hora certa | leva a | Lembretes |", "| Lembretes na hora certa | leva a | Serviço de lembretes |"))
+        self.assertEqual(cod, 1, out)
+        self.assertIn("promessa 'Lembretes na hora certa' sem tela", out)
+
+    def test_vao_tela_sem_servico(self):
+        cod, out = self.bp(self.tira("| Lembretes | usa | Serviço de lembretes |"))
+        self.assertEqual(cod, 1, out)
+        self.assertIn("tela 'Lembretes' sem serviço", out)
+
+    def test_vao_dado_gravado_que_ninguem_le(self):
+        cod, out = self.bp(self.tira("| Calendário | lê | Registro de colheita |"))
+        self.assertEqual(cod, 1, out)
+        self.assertIn("é gravado e ninguém lê", out)
+
+    def test_vao_regra_sem_tela(self):
+        cod, out = self.bp(self.tira("| Calendário | avisa | Plantio só na janela do clima |"))
+        self.assertEqual(cod, 1, out)
+        self.assertIn("regra de negócio 'Plantio só na janela do clima'", out)
+
+    def test_vao_papel_sem_passagem(self):
+        cod, out = self.bp(self.tira("| Jardineiro | leva a | Convidado |"))
+        self.assertEqual(cod, 1, out)
+        self.assertIn("papel 'Jardineiro' sem passagem", out)
+
+    def test_vao_no_sem_fio(self):
+        cod, out = self.bp(("| Registro de colheita | dado | software |", "| Registro de colheita | dado | software |" + chr(10) + "| Órfão | dado | software |"))
+        self.assertEqual(cod, 1, out)
+        self.assertIn("nó 'Órfão' sem fio", out)
+
+    def test_vao_fio_para_no_inexistente(self):
+        cod, out = self.bp(("| Início | leva a | Calendário |", "| Início | leva a | Calendário |" + chr(10) + "| Início | leva a | Fantasma |"))
+        self.assertEqual(cod, 1, out)
+        self.assertIn("'fantasma' não é nó da Teia", out)
+
+    def test_vao_declarado_em_achados_passa(self):
+        cod, out = self.bp(self.tira("| Calendário | lê | Registro de colheita |"),
+                           ("## Achados" + chr(10) + "nenhum", "## Achados" + chr(10) + "Registro de colheita: ninguém lê ainda, entra na próxima versão"))
+        self.assertEqual(cod, 0, out)
+
+    def test_sem_teia_reprova(self):
+        d = tempfile.mkdtemp()
+        dest = os.path.join(d, "JORNADA.md")
+        with open(self.EXEMPLO, encoding="utf-8") as fh:
+            t = fh.read()
+        i, j = t.index("## Teia"), t.index("## Promessas de venda")
+        with open(dest, "w", encoding="utf-8") as fh:
+            fh.write(t[:i] + t[j:])
+        cod, out = rodar("checar_blueprint.py", dest)
+        self.assertEqual(cod, 1, out)
+        self.assertIn("Teia", out)
+
+    def test_mapa_teia_emite_fios_do_codigo(self):
+        cod, out = rodar("mapa_telas.py", APP, "--teia")
+        self.assertEqual(cod, 0, out)
+        self.assertIn("| de | fio | para |", out)
+        self.assertIn("| BuscaView | leva a | DetalheView |", out)
+
+    def test_mapa_teia_ve_tabela_e_servico(self):
+        d = tempfile.mkdtemp()
+        with open(os.path.join(d, "app.tsx"), "w", encoding="utf-8") as fh:
+            fh.write(chr(10).join(["export function App(){ const [view,setView]=useState('a'); return <div>{view === 'a' && <ListaView/>}{view === 'b' && <FimView/>}</div> }",
+                                   "function ListaView(){ supabase.from('tarefas').select(); return <button onClick={()=>setView('b')}>ir</button> }",
+                                   "function FimView(){ return <p>fim</p> }"]))
+        cod, out = rodar("mapa_telas.py", d, "--teia")
+        self.assertEqual(cod, 0, out)
+        self.assertIn("| ListaView | usa | tarefas |", out)
+
+
+class CodigoCompilado(unittest.TestCase):
+    """Bundle minificado, pasta assets, nome com hash e linha longa não são código do app: zero acusação."""
+
+    def acusa(self, arquivos):
+        d = tempfile.mkdtemp()
+        for rel, txt in arquivos.items():
+            os.makedirs(os.path.dirname(os.path.join(d, rel)), exist_ok=True)
+            with open(os.path.join(d, rel), "w", encoding="utf-8") as fh:
+                fh.write(txt)
+        sys.path.insert(0, SCRIPTS)
+        import auditar
+        return auditar.auditar(d)["acusa"]
+
+    RUIM = "try{a()}catch(e){}"
+
+    TELA = "export const A=()=> <button onClick={()=>{try{a()}catch(e){}}}>salvar</button>" + chr(10)
+
+    def test_app_proprio_com_catch_vazio_acusa(self):
+        self.assertTrue([x for x in self.acusa({"src/a.jsx": self.TELA}) if x["classe"] == "ERRO ENGOLIDO"])
+
+    def test_catch_sem_tela_vai_para_conferir(self):  # caso real: hooks/useEsteira.ts
+        self.assertEqual(self.acusa({"src/hooks/use.js": self.RUIM + chr(10)}), [])
+
+    def tudo(self, arquivos):
+        d = tempfile.mkdtemp()
+        for rel, txt in arquivos.items():
+            os.makedirs(os.path.dirname(os.path.join(d, rel)), exist_ok=True)
+            with open(os.path.join(d, rel), "w", encoding="utf-8") as fh:
+                fh.write(txt)
+        sys.path.insert(0, SCRIPTS)
+        import auditar
+        r = auditar.auditar(d)
+        return [x["classe"] for x in r["acusa"] + r["conferir"]]
+
+    def test_catch_no_servidor_e_script_some(self):  # caso real: supabase/functions, scripts/*.mjs
+        for rel in ("supabase/functions/x/index.ts", "scripts/v.mjs", "server/a.js"):
+            self.assertNotIn("ERRO ENGOLIDO", self.tudo({rel: self.RUIM + chr(10)}), rel)
+        self.assertIn("ERRO ENGOLIDO", self.tudo({"src/hooks/v.js": self.RUIM + chr(10)}))  # controle: fora do servidor aparece
+
+    def test_catch_comentado_nao_acusa(self):  # caso real: OnboardingWizard.tsx:89
+        t = "export const A=()=> <button onClick={()=>{try{a()}catch{ // best-effort\n}}}>ir</button>" + chr(10)
+        self.assertEqual([x for x in self.acusa({"src/a.jsx": t}) if x["classe"] == "ERRO ENGOLIDO"], [])
+
+    def test_catch_de_limpeza_some(self):  # try{a.cancel()}catch{} de animação
+        self.assertNotIn("ERRO ENGOLIDO", self.tudo({"src/a.js": "try{ anim.cancel(); }catch(e){}" + chr(10)}))
+        self.assertIn("ERRO ENGOLIDO", self.tudo({"src/a.js": "try{ anim.salvar(); }catch(e){}" + chr(10)}))  # controle
+
+    def test_botao_de_amostra_nao_acusa(self):  # prévia de tema com botão marcado como mock
+        t = 'export const P=()=> <div><button data-raw-button="theme preview mock">Comprar</button></div>' + chr(10)
+        self.assertEqual([x for x in self.acusa({"src/p.jsx": t}) if x["classe"] == "SEM AÇÃO"], [])
+
+    def test_mesmo_nome_de_funcao_em_dois_arquivos_acha_a_de_cada_um(self):  # caso real: handleSubmit
+        d = tempfile.mkdtemp()
+        for n in ("a", "b"):
+            with open(os.path.join(d, n + ".js"), "w", encoding="utf-8") as fh:
+                fh.write("function enviar(){ ir('%s') }\n" % n)
+        sys.path.insert(0, SCRIPTS)
+        import controles
+        lt = controles.Leitor(d)
+        lt.analisar()
+        self.assertEqual(lt.achar_funcao("enviar", "a.js")[0], "a.js")
+        self.assertEqual(lt.achar_funcao("enviar", "b.js")[0], "b.js")
+
+    def test_mensagem_de_erro_nao_e_opcao(self):  # caso real: setError('Informe o nome')
+        def app(a, b):
+            return {"src/app.tsx": "import { useState } from 'react'\nimport { Ajustes } from './ajustes'\nexport function App() {\n"
+                                   "  const [view, setView] = useState('a')\n  const [tema, setTema] = useState(null)\n  return (<div>\n"
+                                   f"        <button onClick={{() => setTema('{a}')}}>A</button>\n        <button onClick={{() => setTema('{b}')}}>B</button>\n"
+                                   "        <button onClick={() => setView('ajustes')}>Ajustes</button>\n"
+                                   "      {view === 'ajustes' && <Ajustes tema={tema} setTema={setTema} />}\n  </div>)\n}\n",
+                    "src/ajustes.tsx": "export function Ajustes({ tema, setTema }) {\n  return (<div>\n"
+                                       f"      <button onClick={{() => setTema('{a}')}}>A</button>\n      <button onClick={{() => setTema('{b}')}}>B</button>\n  </div>)\n}}\n"}
+        self.assertIn("REPETIDA", self.tudo(app("claro", "escuro")))  # controle: opção curta repetida acusa
+        self.assertNotIn("REPETIDA", self.tudo(app("Informe o nome", "Senha curta")))
+
+    def test_bundle_em_assets_nao_acusa(self):
+        self.assertEqual(self.acusa({"public/assets/app.js": self.RUIM + chr(10)}), [])
+
+    def test_nome_com_hash_nao_acusa(self):
+        self.assertEqual(self.acusa({"public/whiteboard/index-C1VmVu5y.js": self.RUIM + chr(10)}), [])
+
+    def test_linha_minificada_nao_acusa(self):
+        self.assertEqual(self.acusa({"src/b.js": self.RUIM + ";var x=1;" * 80 + chr(10)}), [])
+
+
+class OrfaIncerta(unittest.TestCase):
+    """ÓRFÃ só ACUSA o certo: rota citada fora, rota de dev e estado de dado vão para A CONFERIR."""
+
+    def audita(self, arquivos):
+        d = tempfile.mkdtemp()
+        for rel, txt in arquivos.items():
+            os.makedirs(os.path.dirname(os.path.join(d, rel)), exist_ok=True)
+            with open(os.path.join(d, rel), "w", encoding="utf-8") as fh:
+                fh.write(txt)
+        sys.path.insert(0, SCRIPTS)
+        import auditar
+        r = auditar.auditar(d)
+        return ({x["texto"].split(":")[0] for x in r["acusa"] if x["classe"] == "ÓRFÃ"},
+                {x["texto"].split(":")[0] for x in r["conferir"] if x["classe"] == "ÓRFÃ"})
+
+    def rotas(self, extra=None, dev=False):
+        nl = chr(10)
+        app = nl.join(["import { Routes, Route } from 'react-router-dom'",
+                       "const Sala = lazyWithReload(() => import('./views/Sala'))",
+                       "export const App = () => (<Routes>",
+                       "  <Route path='/' element={<Home />} />",
+                       ("  {import.meta.env.DEV && " if dev else "  ") + "<Route path='encontro/:id' element={<Protected><Layout><Sala /></Layout></Protected>} />" + ("}" if dev else ""),
+                       "</Routes>)"])
+        arq = {"src/App.tsx": app, "src/views/Sala.tsx": "export default function Sala(){ return <h1>Sala</h1> }",
+               "src/Home.tsx": "export function Home(){ return <p>oi</p> }"}
+        arq.update(extra or {})
+        return self.audita(arq)
+
+    def test_rota_sem_link_nenhum_acusa(self):
+        acusa, _ = self.rotas()
+        self.assertIn("Sala", acusa)
+
+    def test_rota_com_link_de_notificacao_vai_para_conferir(self):
+        acusa, conf = self.rotas({"server/notify.ts": "export const link = (s, id) => `/${s}/encontro/${id}`"})
+        self.assertNotIn("Sala", acusa)
+        self.assertIn("Sala", conf)
+
+    def test_rota_so_de_desenvolvimento_vai_para_conferir(self):
+        acusa, conf = self.rotas(dev=True)
+        self.assertNotIn("Sala", acusa)
+        self.assertIn("Sala", conf)
+
+    def test_tela_por_status_de_dado_vai_para_conferir(self):
+        nl = chr(10)
+        app = nl.join(["import { Entrar } from './Entrar'", "export function App({ ev }){",
+                       "  return <div>{ev.status === 'agendada' && <Entrar />}</div>", "}"])
+        acusa, _ = self.audita({"src/App.tsx": app, "src/Entrar.tsx": "export function Entrar(){ return <p>x</p> }"})
+        self.assertNotIn("Entrar", acusa)
+
+
+class FocoVariasPalavras(unittest.TestCase):
+    def test_foco_aceita_varias_palavras_e_virgula(self):
+        for foco in (["ListaView", "BuscaView"], ["ListaView,BuscaView"]):
+            cod, out = rodar("mapa_telas.py", APP, "--foco", *foco)
+            self.assertEqual(cod, 0, out)
+            self.assertIn("BuscaView", out)
 
 
 if __name__ == "__main__":

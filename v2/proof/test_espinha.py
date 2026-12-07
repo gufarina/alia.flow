@@ -152,10 +152,10 @@ def cenario(nome: str, v2root: str, work: str) -> dict:
 
 # nome -> (regra esperada na copia REAL, arquivo a mutar, trecho, troca)
 CENARIOS = {
-    "projeto": ("projeto_fora_do_cadastro", "lib/task_model.py", 'if brief["project"] not in cadastrados:', "if False:"),
-    "veredito": ("fechar_sem_veredito", "lib/task_model.py", "    if veredito not in VEREDITOS_VALIDOS:\n        raise TaskError(\"close exige --veredito",
-                 "    if False:\n        raise TaskError(\"close exige --veredito"),
-    "artifact": ("artifact_inexistente", "lib/task_model.py", "    if faltam_disco:", "    if False:"),
+    "projeto": ("projeto_fora_do_cadastro", "lib/task_model.py", 'brief["project"] not in cadastrados:', "False:"),
+    "veredito": ("fechar_sem_veredito", "lib/task_model.py", "    if veredito not in VEREDITOS_VALIDOS:\n        erros.append(TaskError(\"close exige --veredito",
+                 "    if False:\n        erros.append(TaskError(\"close exige --veredito"),
+    "artifact": ("artifact_inexistente", "lib/task_model.py", "    elif (faltam_disco := artifacts_inexistentes(artifact, bases or [os.getcwd()])):", "    elif False:"),
     "gateway_ack": ("dispatch_sem_gateway_ack", "lib/espinha.py", 'elif not task.get("gateway_ack"):', "elif False:"),
     "coordenacao": ("alia_sem_coordenacao", "lib/espinha.py", 'if task.get("coordenacao") is not True:', "if False:"),
     "outro_client": ("specialist_de_outro_client", "lib/espinha.py", 'elif dono != task["client"]:', "elif False:"),

@@ -18,6 +18,12 @@ testado na instancia viva (a instancia aplicada) antes de fechar. Um update = um
 reversivel. Fluxo: alterar engine -> bump VERSION -> entrada no CHANGELOG -> smoke-test-studio
 ALL GREEN -> tag.
 
+## [2.6.7] - 2026-12-07
+
+- Skill jdd 6.0.0: o Acabamento saiu (a skill faz só jornada) e a bateria fechou em 36 de 36 defeitos acusados e 0 acusações falsas. A skill agora vem de uma fonte única e toda cópia é conferida por hash
+- `import-project.ps1` volta a rodar: a variável do estado do studio colidia com o parâmetro `-State` (PowerShell ignora caixa) e o ValidateSet derrubava o script. Os textos citam `clients/` em vez de `studio/clients/`. Nova prova em `test_release.py` roda o DryRun e falha se sair diferente de 0
+- Fechar Task deixa de ser descoberta recusa por recusa: a recusa lista tudo o que falta, com exemplo; `open` devolve os próximos passos; o revisor independente ganha caminho (`gate.py --modelo`); e `macro-*` deixa de contar como "de outro Client". Prova em `test_fechar_facil.py`
+
 ## [2.6.6] - 2026-12-07
 
 - Fechamento de Task não se reprova mais pelo MAP.md que ele mesmo recria (frescor ignora o índice gerado na conferência da base de documentos)

@@ -11,9 +11,13 @@ Uma linha por mudança. Só entra aqui o que o teste de jornada provou (FALHOU a
 |---|---|---|---|
 | 1 | src/lista-view.tsx:42 | botão Arquivar passou a chamar arquivar() | provas/lista-arquivar.js: FALHOU antes, PASSOU depois |
 
+## Melhorias entregues e propostas
+Mesmo formato do relatório (`| # | tipo | ganho | custo | onde mexe |`), com a coluna final "feito ou proposta".
+
 ## Pendente
 O que não passou, não foi mudado ou ficou em A conferir (com o motivo). Nunca vai para Feito.
 - <item>: <motivo>
+
 
 ## Conferência final
 - `auditar.py` depois das mudanças: <nenhuma acusação nova | lista>

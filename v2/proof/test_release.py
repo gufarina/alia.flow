@@ -223,6 +223,10 @@ if not _fim: check("robocopy do empacotamento checa exit >= 8", "Invoke-Robo" in
 if not _fim: check("referencia entre scripts cobre PSScriptRoot e scripts/X", "PSScriptRoot|here|scriptDir" in pk)
 check("codigo morto eventPhases e ramo do repo placeholder removidos", "$eventPhases" not in ins + uo and "ORG/alia-flow" not in ins)
 
+# ---- TASK-1274: import-project -DryRun roda (a variavel $state caia no ValidateSet de -State) ----
+_rc, _out = ps(["-File", str(ROOT / "scripts" / "import-project.ps1"), "-Id", "teste-x", "-Name", "X", "-Sector", "y", "-DryRun"])
+check("import-project -DryRun sai 0 (sem colisao $state x -State)", _rc == 0, "exit=%s %s" % (_rc, _out[-150:]))
+
 # ---- resultado ----
 shutil.rmtree(TMP, ignore_errors=True)
 falhas = [r for r in RESULTS if not r[1]]

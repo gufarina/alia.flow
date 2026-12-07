@@ -5,10 +5,10 @@
   NAO marca active - o cliente nasce status "proposed" e so o operador o promove (aprovacao humana).
 
   O que faz:
-    - cria studio/clients/{Id}/squad/agents/ e studio/clients/{Id}/squad/knowledge/ VAZIAS
+    - cria clients/{Id}/squad/agents/ e clients/{Id}/squad/knowledge/ VAZIAS (na pasta do studio)
       (para o Squad Creator preencher depois).
     - cria um client.md minimo (id, name, sector, source). Português correto, com acentos. Arquivo salvo em UTF-8 sem BOM; o único erro é caractere corrompido. Emoji continua fora de peça pública.
-    - registra o cliente em studio/state.json com status "proposed", SEM apagar nada do que ja existe
+    - registra o cliente no state.json do studio com status "proposed", SEM apagar nada do que ja existe
       (le, adiciona, grava; preserva os clientes e as tasks existentes).
     - em -DryRun: so mostra o que faria, nada e escrito.
 
@@ -40,7 +40,7 @@ function Write-Utf8NoBom {
   [System.IO.File]::WriteAllText($path, $content, $utf8)
 }
 
-$mode = if ($DryRun) { "DRY-RUN (nada e escrito)" } else { "RUN (escreve em studio/)" }
+$mode = if ($DryRun) { "DRY-RUN (nada e escrito)" } else { "RUN (escreve na pasta do studio)" }
 Write-Host "=== Import Project (scaffold + registro) ==="
 Write-Host ("id: " + $Id + " | name: " + $Name + " | sector: " + $Sector)
 Write-Host ("source: " + $(if ($SourcePath) { $SourcePath + " (SO LEITURA)" } else { "(nao informada)" }))
@@ -69,8 +69,9 @@ if (-not (Test-Path -LiteralPath $statePath)) {
 
 # Ler o state atual e checar duplicidade de id (le, adiciona, grava - nunca apaga).
 $stateTxt = [System.IO.File]::ReadAllText($statePath)
-$state = $stateTxt | ConvertFrom-Json
-$existingIds = @($state.clients | ForEach-Object { $_.id })
+# $studioState, nunca $state: variavel do PowerShell ignora caixa e $state cairia no ValidateSet de -State.
+$studioState = $stateTxt | ConvertFrom-Json
+$existingIds = @($studioState.clients | ForEach-Object { $_.id })
 if ($existingIds -contains $Id) {
   Write-Host ("[ERRO] id ja registrado em state.json: " + $Id)
   exit 1
@@ -110,7 +111,7 @@ Write-Host "--- Acoes ---"
 Write-Host ("[dir]   " + $agentsDir + " (vazia, para o Squad Creator)")
 Write-Host ("[dir]   " + $knowDir + " (vazia, para o Squad Creator)")
 Write-Host ("[file]  " + $clientMd + " (client.md minimo)")
-Write-Host ("[state] studio/state.json += cliente '" + $Id + "' status=proposed state=" + $State + " (preserva " + $existingIds.Count + " cliente(s) + tasks)")
+Write-Host ("[state] state.json += cliente '" + $Id + "' status=proposed state=" + $State + " (preserva " + $existingIds.Count + " cliente(s) + tasks)")
 Write-Host ""
 
 if ($DryRun) {
@@ -129,11 +130,11 @@ Write-Utf8NoBom -path $clientMd -content $clientMdContent
 
 # Adicionar o cliente preservando o resto do state (clientes + tasks).
 $clientsList = New-Object System.Collections.Generic.List[object]
-foreach ($c in $state.clients) { $clientsList.Add($c) }
+foreach ($c in $studioState.clients) { $clientsList.Add($c) }
 $clientsList.Add([pscustomobject]$newClient)
-$state.clients = $clientsList.ToArray()
+$studioState.clients = $clientsList.ToArray()
 
-$json = $state | ConvertTo-Json -Depth 100
+$json = $studioState | ConvertTo-Json -Depth 100
 Write-Utf8NoBom -path $statePath -content $json
 
 Write-Host ("[OK] scaffold criado e cliente '" + $Id + "' registrado como proposed.")

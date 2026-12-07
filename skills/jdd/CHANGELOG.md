@@ -1,5 +1,76 @@
 # jdd (ex jornada-primeiro): histórico
 
+## 6.0.0 (2026-12-07)
+Esta é a fonte única da skill JDD; as distribuições consomem daqui.
+- Acabamento REMOVIDO (decisão do CEO): a skill faz só jornada. Descrição reescrita no padrão do skill-creator
+  (o que faz + quando usar, sem gatilhos de estética).
+- Medida em código real pela primeira vez (app real de produção, 809 controles): eram 41 acusações com 28 falsas; agora 13, todas
+  conferidas à mão, 0 falsas. Causas corrigidas:
+  - `controles.achar_funcao`: a memória era só pelo nome; o handleSubmit do 1º arquivo respondia por todos.
+  - ERRO ENGOLIDO: servidor e script (supabase/functions, server, api, scripts, .mjs) não têm pessoa na tela;
+    catch comentado e catch fora da tela vão para A CONFERIR; try em volta de limpeza (cancel, abort...) some.
+  - REPETIDA por valor fixo: opção é palavra curta; frase (mensagem de validação) não é opção.
+  - SEM AÇÃO em botão marcado como amostra (mock, preview) vai para A CONFERIR.
+  - NADA LIDO aponta a pasta do projeto acima quando as telas moram lá.
+- 7 testes novos, cada um provado pelo negativo (desfazer a correção derruba o teste). 113/113 verdes;
+  bateria 36/36, 0 falsos; com o caso real (`--extra`, gabarito privado no studio) 49/49, 0 falsos.
+
+## 5.1.0 (2026-12-07)
+TASK-1270: R04, R07, R08, R09, R13, R14 e "pico tardio" ganham conferência por script.
+- `auditar.py` (só ACUSA o certo): ERRO ENGOLIDO (catch vazio, R07) acusa. A CONFERIR: ERRO SÓ NO CONSOLE (R07),
+  SUCESSO ANTES DA RESPOSTA (R08), AÇÃO PRINCIPAL DUPLA (R04), ENTRADA DIRETA sem rota `*` (R09), DESTRUTIVO SEM
+  VOLTA (R13, a bateria tem botões de remover que não são defeito, então não acusa). R14 já era VOLTAR PERDE.
+  `medir.py`: META BATIDA, 36 de 36, 0 falsos.
+- `checar_blueprint.py`: R04 (ação principal com " e ", "+" ou "/"), R07 (erro sem saída), R08 (carregando que
+  diz sucesso), nova seção "Regras por tela" com R09, R13 e R14 por tela, pico tardio (Pico na última etapa ou
+  depois da etapa do valor). `modelos/JORNADA.md` e `JORNADA.exemplo.md` atualizados.
+- Teia (pedido do CEO: a skill pensa o produto como um só): seção `## Teia` no JORNADA.md (nós por tipo e lado,
+  fios leva a/usa/grava/lê/cobra/avisa). `checar_blueprint.py` reprova VÃO não declarado (promessa sem tela, tela sem
+  serviço ou dado, dado gravado que ninguém lê, regra de negócio sem tela, papel sem passagem, nó sem fio, fio para
+  nó inexistente); vão passa só com o nome do nó em Achados ou Melhorias. `mapa_telas.py --teia` emite os fios do
+  código (tela leva a tela, tela usa tabela/API/serviço). Revisão de arquitetura em `metodo.md`, `brief-especialista.md`
+  e SKILL.md. 12 testes novos (`Teia`).
+- Código compilado não é do app (`controles.ler`): JS em `assets/`, nome com hash de build, `.min` e arquivo JS com linha
+  de mais de 500 caracteres saem da leitura, então não geram acusação de classe nenhuma. App real medido: 77 acusações viraram 46
+  (ERRO ENGOLIDO 56 para 25); a bateria ganhou 4 testes (`CodigoCompilado`).
+- ÓRFÃ só acusa o certo (teste num app real, 5 acusações falsas viraram 0 em ACUSA): rota cujo caminho é citado em outro
+  arquivo (e-mail, notificação, função de servidor), rota só de desenvolvimento e tela por estado que é dado (`status`,
+  não `view/aba`) vão para A CONFERIR. Teste mutante `OrfaIncerta` (4). `mapa_telas.py --foco` aceita várias palavras
+  separadas por espaço ou vírgula (`FocoVariasPalavras`).
+- 21 testes novos em `RegrasNovas` (mutante que falha e caso que passa por regra). `referencias/metodo.md` documenta.
+
+## 5.0.0 (2026-12-07)
+Decisão do CEO (07/12, TASK-1270): a skill de acabamento de frontend de terceiros (MIT, ver
+`acabamento/CREDITS.md`) entra inteira no JDD como camada de ACABAMENTO. A jornada é o macro; o
+acabamento dá a cara da página.
+
+- Novo modo ACABAMENTO no SKILL.md, depois de DESENHAR/MEXER. Passo a passo completo em
+  `acabamento/ACABAMENTO.md` (tradução e adaptação): tipo de negócio, texto antes do markup, plano por
+  telas, sorteio de paleta, fonte e hero, kit, checador em várias larguras, gate PASS/OPEN.
+- Importado: 12 scripts Node 22, 22 referências, biblioteca (paletas e fontes), kit (componentes,
+  fotos, ícones; cerca de 39 MB, 1.631 arquivos), LICENSE MIT original e `CREDITS.md`.
+- Renomeado para a marca: skill para `jdd`; `.jdd/` como pasta de trabalho; `JDD_TMP`, `JDD_RECENT`,
+  `JDD_ICON_CACHE`; `assets` da skill para `kit`, `library` para `biblioteca`, `references` para
+  `referencias`; `<skill>` para `<acabamento>`; caminhos dos scripts ajustados.
+- O relatório do acabamento (linha GATE primeiro) entra no REPORT do COORDENAR (`modelos/report.md`).
+- Hook Stop do gate NÃO instalado; documentado como opcional (ACABAMENTO.md, passo 6).
+- `checar_skill.py` passa a conferir links `acabamento/...`. Novo teste em `testes/test_skill.py`:
+  falha se sobrar o nome da origem fora de CREDITS e LICENSE, ou se `ACABAMENTO.md` sumir.
+- SKILL.md enxugado para caber o modo novo no orçamento (7.000 caracteres).
+
+Fase 2 (mesma versão): a JDD passa a trazer melhorias e a conferir o blueprint.
+- Novo `referencias/melhorias.md`: seis tipos (atalho, objeto único, bastidor, pico tardio, fim sem
+  próximo passo, passagem frágil), cada melhoria com ganho, custo e onde mexe na arquitetura, com
+  exemplo. Seção `## Melhorias`, separada de Achados, em `modelos/relatorio.md`, `JORNADA.md` e
+  `report.md`; DESENHAR, MEXER e AUDITAR entregam as duas.
+- Novo `scripts/checar_blueprint.py`: reprova JORNADA.md sem frase de trabalho ou momento de valor
+  com passos, tela sem as 6 situações, sem Pico ou Fim de fluxo, etapa sem bastidor (ou bastidor de
+  etapa que não existe), tela solta, promessa de venda sem tela, Melhorias vazia sem justificativa.
+  `modelos/JORNADA.exemplo.md` (produto fictício) passa; 12 testes novos com mutantes.
+- `checar_jornada.py` exige a seção Melhorias no relatório (preenchida ou "nenhuma: motivo").
+- O gate do acabamento só começa com JORNADA.md aprovado (SKILL.md e ACABAMENTO.md).
+- Prioridade e nota da skill foram para `referencias/melhorias.md` (espaço no SKILL.md).
+
 ## 4.1.0 (2026-12-07)
 Decisão do CEO (07/12): a skill passa a se chamar JDD, Journey-Driven Design (pasta e name `jdd`),
 e ganha dois modos para reduzir atrito.

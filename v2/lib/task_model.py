@@ -64,18 +64,23 @@ def checar_ordem(task: dict, para: str, atalho: bool = False) -> Optional[str]:
     return None
 
 
+EXEMPLO_CRITERIOS = '[{"criterio":"o que precisa ser verdade","como_provar":"comando ou arquivo que prova"}]'
+
+
 def normalizar_criterios(lista) -> list[dict]:
     """F4 (PLAN): criterios verificaveis. Cada item `{criterio, como_provar}` (os dois em texto, nao vazios);
     o motor carimba o `id` (c1, c2...) que o VALIDATE usa para julgar um por um."""
     if not isinstance(lista, list) or not lista:
-        raise TaskError("criterios precisa ser uma lista nao vazia", regra="criterios_invalidos")
-    out = []
+        raise TaskError("criterios precisa ser uma lista nao vazia", regra="criterios_invalidos", exemplo=EXEMPLO_CRITERIOS)
+    out, erros = [], []
     for i, c in enumerate(lista, 1):
         crit = (c.get("criterio") if isinstance(c, dict) else None)
         prova = (c.get("como_provar") if isinstance(c, dict) else None)
         if not (isinstance(crit, str) and crit.strip() and isinstance(prova, str) and prova.strip()):
-            raise TaskError(f"criterio {i} precisa de `criterio` e `como_provar` (texto)", regra="criterio_sem_como_provar", indice=i)
+            erros.append(TaskError(f"criterio {i} precisa de `criterio` e `como_provar` (texto)", regra="criterio_sem_como_provar", indice=i))
+            continue
         out.append({"id": f"c{i}", "criterio": crit.strip(), "como_provar": prova.strip()})
+    juntar_erros(erros, exemplo=EXEMPLO_CRITERIOS)
     return out
 
 
@@ -117,21 +122,27 @@ def validar_veredito(task: dict, avaliados, n_orquestradora: int = 0) -> dict:
     principal no dominio da tarefa delegada reprova o conjunto."""
     criterios = task.get("criterios") or []
     if not criterios:
-        raise TaskError("Task sem criterios: o PLAN nao gravou o que sera medido", regra="validate_sem_criterios", id=task.get("id"))
+        raise TaskError("Task sem criterios: o PLAN nao gravou o que sera medido", regra="validate_sem_criterios", id=task.get("id"),
+                        como_resolver=f"python v2/bin/alia.py task phase --id {task.get('id')} --para plan --criterios '{EXEMPLO_CRITERIOS}'")
+    exemplo = "[" + ",".join(f'{{"id":"{c["id"]}","veredito":"PASS","evidencia":"<comando ou arquivo:linha que prova>"}}' for c in criterios) + "]"
     if not isinstance(avaliados, list):
-        raise TaskError("criterios do validate precisa ser lista de {id, veredito, evidencia}", regra="validate_formato")
+        raise TaskError("criterios do validate precisa ser lista de {id, veredito, evidencia}", regra="validate_formato", exemplo=exemplo)
     por_id = {a.get("id"): a for a in avaliados if isinstance(a, dict)}
-    julgados = []
+    julgados, erros = [], []
     for c in criterios:
         a = por_id.get(c["id"])
         if a is None:
-            raise TaskError(f"criterio {c['id']} nao foi avaliado", regra="criterio_nao_avaliado", criterio=c["id"])
+            erros.append(TaskError(f"criterio {c['id']} nao foi avaliado", regra="criterio_nao_avaliado", criterio=c["id"]))
+            continue
         if a.get("veredito") not in ("PASS", "FAIL"):
-            raise TaskError(f"criterio {c['id']}: veredito precisa ser PASS ou FAIL", regra="criterio_veredito_invalido", criterio=c["id"])
+            erros.append(TaskError(f"criterio {c['id']}: veredito precisa ser PASS ou FAIL", regra="criterio_veredito_invalido", criterio=c["id"]))
+            continue
         ev = a.get("evidencia")
         if not (isinstance(ev, str) and len(ev.strip()) >= 3):
-            raise TaskError(f"criterio {c['id']} sem evidencia nao passa", regra="criterio_sem_evidencia", criterio=c["id"])
+            erros.append(TaskError(f"criterio {c['id']} sem evidencia nao passa", regra="criterio_sem_evidencia", criterio=c["id"]))
+            continue
         julgados.append({"id": c["id"], "criterio": c["criterio"], "veredito": a["veredito"], "evidencia": ev.strip()})
+    juntar_erros(erros, exemplo=exemplo)
     ok = all(j["veredito"] == "PASS" for j in julgados) and n_orquestradora == 0
     out = {"veredito": "PASS" if ok else "FAIL", "criterios": julgados}
     if n_orquestradora:
@@ -147,6 +158,16 @@ class TaskError(Exception):
         super().__init__(msg)
         self.msg = msg
         self.extra = extra
+
+
+def juntar_erros(erros: list, **extra) -> None:
+    """TASK-1273: recusa UMA vez com TODOS os problemas (cada um com seu valor valido). O primeiro erro
+    segue sendo o cabecalho (regra e campos de sempre); `todos_problemas` lista todos; `extra` traz o exemplo pronto."""
+    if not erros:
+        return
+    primeiro = erros[0]
+    todos = [{"erro": e.msg, **e.extra} for e in erros]
+    raise TaskError(primeiro.msg, **{**primeiro.extra, "todos_problemas": todos, **extra})
 
 
 def _ordem_operator(d: dict) -> bool:
@@ -226,48 +247,55 @@ def classificar_risco(brief: dict) -> dict:
     return _risk.classificar(brief_normalizado)
 
 
+CAMPOS_OBRIGATORIOS_BRIEF = ("client", "project", "objetivo", "paths", "consumidor", "destino", "exemplo_falha")
+EXEMPLO_BRIEF = ('{"client":"<id>","project":"<projeto cadastrado>","objetivo":"<o que entregar>","paths":"<caminho ou caminho#L10-40, texto unico separado por ;>",'
+                 '"consumidor":"<quem usa>","destino":"interno|publico","exemplo_falha":"<como isso falharia>"}')
+
+
 def abrir(brief: dict, clients_validos: list[str], projetos_cadastrados: dict, bases: Optional[list[str]] = None) -> dict:
     """Constroi o registro de uma Task nova (status "open") a partir do brief. Levanta
     TaskError se: checklist incompleto, Client invalido, projeto fora do cadastro do Client
     (client.projects[]), destino fora do enum, ou fatia de contexto (paths) que nao resolve
     no disco."""
+    erros: list[TaskError] = []  # TASK-1273: coleta TODOS os problemas; recusa uma vez so
     for campo in CAMPOS_TEXTO:  # B1/C6: tipo errado recusa com regra, nunca vira erro_interno nem passa calado
         if brief.get(campo) not in (None, "") and not isinstance(brief[campo], str):
-            raise TaskError(f"campo {campo} precisa ser texto", regra="brief_tipo_invalido", campo=campo,
-                            recebido=type(brief[campo]).__name__)
+            erros.append(TaskError(f"campo {campo} precisa ser texto", regra="brief_tipo_invalido", campo=campo,
+                                   recebido=type(brief[campo]).__name__,
+                                   valido="texto unico" + ("; varios caminhos separados por ;" if campo == "paths" else "")))
     if "coordenacao" in brief and not isinstance(brief["coordenacao"], bool):
-        raise TaskError("coordenacao precisa ser booleano (true/false), nao texto", regra="brief_tipo_invalido",
-                        campo="coordenacao", recebido=type(brief["coordenacao"]).__name__)
+        erros.append(TaskError("coordenacao precisa ser booleano (true/false), nao texto", regra="brief_tipo_invalido",
+                               campo="coordenacao", recebido=type(brief["coordenacao"]).__name__))
     if brief.get("type") not in (None, "") and brief["type"] not in TIPOS_VALIDOS:
-        raise TaskError("type fora do enum", regra="type_invalido", type_recebido=brief["type"], tipos_validos=list(TIPOS_VALIDOS))
-    resultado = classificar_risco(brief)
+        erros.append(TaskError("type fora do enum", regra="type_invalido", type_recebido=brief["type"], tipos_validos=list(TIPOS_VALIDOS)))
+    resultado = classificar_risco(brief) if not erros else {"faltando": [c for c in CAMPOS_OBRIGATORIOS_BRIEF if not brief.get(c)]}
     if resultado["faltando"]:
-        raise TaskError("checklist de brief incompleto", faltando=resultado["faltando"])
+        erros.append(TaskError("checklist de brief incompleto", faltando=resultado["faltando"]))
 
-    client = brief["client"]
-    if client not in clients_validos:
-        raise TaskError("client invalido", client_recebido=client)
-
-    cadastrados = projetos_cadastrados.get(client) or []
-    if brief["project"] not in cadastrados:
-        raise TaskError(
+    client = brief.get("client")
+    client_ok = isinstance(client, str) and client in clients_validos
+    if client and not client_ok:
+        erros.append(TaskError("client invalido", client_recebido=client, clients_validos=list(clients_validos)))
+    cadastrados = (projetos_cadastrados.get(client) or []) if client_ok else []
+    if client_ok and brief.get("project") and brief["project"] not in cadastrados:
+        erros.append(TaskError(
             "projeto fora do cadastro do Client: cadastre antes (alia project add)",
             regra="projeto_fora_do_cadastro", client=client, projeto_recebido=brief["project"],
             projetos_cadastrados=cadastrados,
             como_resolver=f"alia project add --client {client} --id <id-canonico>",
-        )
-
-    if brief.get("destino") not in DESTINOS_VALIDOS:
-        raise TaskError(
+        ))
+    if brief.get("destino") and brief.get("destino") not in DESTINOS_VALIDOS:
+        erros.append(TaskError(
             "destino precisa ser um dos valores validos",
             destino_recebido=brief.get("destino"),
             destinos_validos=list(DESTINOS_VALIDOS),
-        )
-
-    problemas_fatia = validar_fatias(brief.get("paths", ""), bases)
-    if problemas_fatia:
-        raise TaskError("fatia de contexto declarada em paths nao resolve no disco",
-                         problemas=problemas_fatia)
+        ))
+    if isinstance(brief.get("paths", ""), str):
+        problemas_fatia = validar_fatias(brief.get("paths", ""), bases)
+        if problemas_fatia:
+            erros.append(TaskError("fatia de contexto declarada em paths nao resolve no disco", problemas=problemas_fatia))
+    juntar_erros(erros, exemplo_brief=EXEMPLO_BRIEF)
+    resultado = resultado if "risco" in resultado else classificar_risco(brief)
 
     task = {
         "client": client,
@@ -370,49 +398,51 @@ def fechar(task: dict, veredito: str, artifact: str, events: list[dict],
     if status_atual == "done":
         raise TaskError("Task done nao reabre por cima", id=task.get("id"), status_atual="done")
 
+    erros: list[TaskError] = []  # TASK-1273: coleta TODOS os problemas; recusa uma vez so
+    tid = task.get("id")
     if not artifact:
-        raise TaskError("close exige --artifact (o que resolve o criterio de aceite)", regra="fechar_sem_artifact")
+        erros.append(TaskError("close exige --artifact (o que resolve o criterio de aceite)", regra="fechar_sem_artifact",
+                               exemplo="--artifact caminho/do/arquivo.md (varios separados por ;)"))
+    elif (faltam_disco := artifacts_inexistentes(artifact, bases or [os.getcwd()])):
+        erros.append(TaskError("close recusado: artifact nao existe em disco", regra="artifact_inexistente", itens=faltam_disco))
     if veredito not in VEREDITOS_VALIDOS:
-        raise TaskError("close exige --veredito em PASS, FAIL ou CONCERN", regra="fechar_sem_veredito",
-                        veredito_recebido=veredito)
-    faltam_disco = artifacts_inexistentes(artifact, bases or [os.getcwd()])
-    if faltam_disco:
-        raise TaskError("close recusado: artifact nao existe em disco", regra="artifact_inexistente",
-                        itens=faltam_disco)
-    if veredito != "PASS" and not criterio_reprovado:  # C10: o texto dizia obrigatorio e nao exigia
-        raise TaskError("close com veredito FAIL/CONCERN exige --criterio-reprovado (qual criterio do gate reprovou)",
-                        regra="criterio_reprovado_ausente", veredito=veredito)
+        erros.append(TaskError("close exige --veredito em PASS, FAIL ou CONCERN", regra="fechar_sem_veredito",
+                               veredito_recebido=veredito, validos=list(VEREDITOS_VALIDOS)))
+    elif veredito != "PASS" and not criterio_reprovado:  # C10: o texto dizia obrigatorio e nao exigia
+        erros.append(TaskError("close com veredito FAIL/CONCERN exige --criterio-reprovado (qual criterio do gate reprovou)",
+                               regra="criterio_reprovado_ausente", veredito=veredito))
     if task.get("type") == "correcao" and not root_cause:
-        raise TaskError("Task de correcao exige --root-cause (5 porques)", id=task.get("id"))
+        erros.append(TaskError("Task de correcao exige --root-cause (5 porques)", id=tid))
 
-    fonte_evidencia = _fonte_evidencia_veredito(task.get("id"), events, task.get("faixa"))
+    fonte_evidencia = _fonte_evidencia_veredito(tid, events, task.get("faixa"))
     if fonte_evidencia is None:
-        raise TaskError(
+        erros.append(TaskError(
             "close exige evidencia de veredito (evento review_verdict do revisor ou saida do "
             "gate-check no ledger para este task_id) - texto digitado no --veredito nao basta",
-            task_id=task.get("id"),
-        )
-
-    # conserto TASK-825/826 B3: confere o gate_check MAIS RECENTE sempre que ele existir, mesmo
-    # quando um review_verdict (talvez mais antigo) ja tenha resolvido fonte_evidencia primeiro -
-    # antes, esse if so disparava quando fonte_evidencia == "gate_check", entao um review_verdict
-    # PASS anterior a um gate_check FAIL mais novo autorizava o close por cima.
-    evento_gate = _gate_check_mais_recente(task.get("id"), events)
-    if evento_gate is not None:
-        veredito_gate = evento_gate.get("veredito")
-        if veredito_gate and veredito_gate != veredito:
-            raise TaskError(
-                "veredito digitado diverge do veredito do gate_check mais recente desta Task",
-                id=task.get("id"), veredito_digitado=veredito, veredito_gate_check=veredito_gate,
-            )
+            task_id=tid,
+            como_resolver=f"revisor INDEPENDENTE (ex. agente macro-prova, que tem Bash) escreve o parecer e roda: "
+                          f"python v2/bin/gate.py --task {tid} --parecer <parecer.md> (molde: python v2/bin/gate.py --modelo). "
+                          "Quem executou a Task nao grava o proprio veredito.",
+        ))
+    else:
+        # conserto TASK-825/826 B3: confere o gate_check MAIS RECENTE sempre que ele existir, mesmo
+        # quando um review_verdict (talvez mais antigo) ja tenha resolvido fonte_evidencia primeiro.
+        evento_gate = _gate_check_mais_recente(tid, events)
+        if evento_gate is not None:
+            veredito_gate = evento_gate.get("veredito")
+            if veredito_gate and veredito_gate != veredito:
+                erros.append(TaskError(
+                    "veredito digitado diverge do veredito do gate_check mais recente desta Task",
+                    id=tid, veredito_digitado=veredito, veredito_gate_check=veredito_gate,
+                    como_resolver=f"use --veredito {veredito_gate}"))
 
     # L90: toda Task fecha com a licao (o que aprender com o erro OU o acerto). E o combustivel do RSI
-    # por Task; sem ela o aprendizado dependia do CEO reclamar. Checada por ultimo: a recusa mais
-    # especifica (artifact, veredito, gate) sempre aparece primeiro.
+    # por Task; sem ela o aprendizado dependia do CEO reclamar.
     licao = (licao or "").strip()
     if not (15 <= len(licao) <= 400):
-        raise TaskError("close exige --licao (15 a 400 caracteres): o que aprender com o erro OU o acerto desta Task",
-                        regra="licao_ausente", tamanho=len(licao))
+        erros.append(TaskError("close exige --licao (15 a 400 caracteres): o que aprender com o erro OU o acerto desta Task",
+                               regra="licao_ausente", tamanho=len(licao)))
+    juntar_erros(erros, exemplo=f'python v2/bin/alia.py task close --id {tid} --artifact <caminho> --veredito PASS --licao "<15 a 400 caracteres>"')
 
     novo_status = "done" if veredito == "PASS" else "review"
     permitidas = TRANSICOES_VALIDAS.get(status_atual, set())

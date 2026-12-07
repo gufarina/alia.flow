@@ -125,7 +125,7 @@ def _open(args: argparse.Namespace) -> dict:
     try:
         brief = json.loads(args.brief)
     except json.JSONDecodeError as exc:
-        return _err(f"brief nao e JSON valido: {exc}", regra="brief_invalido")
+        return _err(f"brief nao e JSON valido: {exc}", regra="brief_invalido", exemplo_brief=task_model.EXEMPLO_BRIEF)
     if not isinstance(brief, dict):
         return _err("brief precisa ser um objeto JSON", regra="brief_invalido")
 
@@ -166,7 +166,8 @@ def _open(args: argparse.Namespace) -> dict:
         state.setdefault("tasks", []).extend(novas_tasks)
         _save_state(args.state, state)
         paths.write_current_task(novas_tasks[0]["id"], session_id=args.session or None)
-        return _ok(tasks=novas_tasks, fatiada=True, motivos=avaliacao["motivos"])
+        return _ok(tasks=novas_tasks, fatiada=True, motivos=avaliacao["motivos"],
+                   proximos_passos=proximos_passos(state, novas_tasks[0]["id"], novas_tasks[0].get("client") or "", args.session))
 
     task_id = _next_task_id(state)
     new_task = {"id": task_id, "created": _now(), **task_fields}
@@ -181,7 +182,26 @@ def _open(args: argparse.Namespace) -> dict:
     # Task corrente da sessao (lib/paths.py): o que hooks/dispatch.py le no lugar do
     # ALIA_TASK_ID que nunca era definido (achado da revisao independente).
     paths.write_current_task(task_id, session_id=args.session or None)
-    return _ok(task=new_task, **lic)
+    return _ok(task=new_task, proximos_passos=proximos_passos(state, task_id, new_task.get("client") or "", args.session), **lic)
+
+
+def proximos_passos(state: dict, task_id: str, client: str, session: str = "") -> list[str]:
+    """TASK-1273: os comandos exatos, em ordem, do open ao close (o que antes custava 9 recusas descobertas uma a uma)."""
+    alia = "python v2/bin/alia.py task"
+    sess = f" --session {session}" if session else " --session <session_id>"
+    squad = (next((c for c in state.get("clients", []) if c.get("id") == client), {}).get("squad")) or {}
+    gw = f"{client}-{squad['gateway']}" if squad.get("gateway") else f"{client}-<gateway>"
+    specs = squad.get("specialists") or []
+    sp = f"{client}-{specs[0]}" if specs else f"{client}-<papel>"
+    return [
+        f"1 gateway (so Read/Glob/Grep; grava o gateway_ack, nao veredito): {alia} dispatch --id {task_id}{sess} --specialist {gw}",
+        f"2 specialist (so depois do gateway): {alia} dispatch --id {task_id}{sess} --specialist {sp}",
+        f"3 criterios (so como_provar e criterio): {alia} phase --id {task_id} --para plan --criterios '{task_model.EXEMPLO_CRITERIOS}'",
+        "4 veredito (revisor independente, nao quem executou; use agente com Bash, ex. macro-prova): ele escreve o parecer "
+        f"(molde: python v2/bin/gate.py --modelo) e roda: python v2/bin/gate.py --task {task_id} --parecer <parecer.md>",
+        f"5 validar: {alia} validate --id {task_id} --ator <revisor> --criterios '[{{\"id\":\"c1\",\"veredito\":\"PASS\",\"evidencia\":\"<prova>\"}}]'",
+        f"6 fechar: {alia} close --id {task_id} --artifact <caminho> --veredito <o mesmo do gate> --licao \"<15 a 400 caracteres>\"",
+    ]
 
 
 def _licoes_no_open(task: dict, args: argparse.Namespace) -> dict:
@@ -398,7 +418,7 @@ def cmd_phase(args: argparse.Namespace) -> dict:
                     criterios = task_model.criterios_do_objetivo(task.get("title") or "")
                 teto = task_model.normalizar_teto(getattr(args, "teto_tokens", None))
             except json.JSONDecodeError as exc:
-                return _err(f"--criterios nao e JSON valido: {exc}", regra="criterios_invalidos")
+                return _err(f"--criterios nao e JSON valido: {exc}", regra="criterios_invalidos", exemplo=task_model.EXEMPLO_CRITERIOS)
             except task_model.TaskError as exc:
                 return _err(exc.msg, **{"regra": "task_invalida", **exc.extra})
             if criterios is None and not task.get("criterios"):  # SOMBRA: so registra (F1 estrito segue valendo igual)
@@ -451,7 +471,8 @@ def cmd_validate(args: argparse.Namespace) -> dict:
     try:
         avaliados = json.loads(args.criterios or "[]")
     except json.JSONDecodeError as exc:
-        return _err(f"--criterios nao e JSON valido: {exc}", regra="validate_formato")
+        return _err(f"--criterios nao e JSON valido: {exc}", regra="validate_formato",
+                     exemplo='[{"id":"c1","veredito":"PASS","evidencia":"<comando ou arquivo:linha>"}]')
     with espinha.com_trava(args.state):
         state = _load_state(args.state)
         tasks = state.get("tasks", [])

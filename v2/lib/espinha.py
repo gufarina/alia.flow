@@ -232,6 +232,8 @@ def _task_dispatch(state_path, ledger_mod, ledger_path, task_id, specialist, ses
     cliente = _cliente(state, task["client"])
     gateway, specialists = squad_ids(cliente)
     dono = _dono_do_specialist(state, specialist)
+    if specialist.startswith("macro-"):  # TASK-1273: macro-* (revisor/leitor genericos) servem a qualquer Client, nunca sao "de outro Client"
+        return {"ok": True, "registrado": False, "motivo": "agente macro generico, fora de qualquer squad"}
     if specialist in GENERICOS:
         if task.get("coordenacao") is not True:
             raise Recusa("alia_sem_coordenacao", "specialist alia so em Task com coordenacao:true "

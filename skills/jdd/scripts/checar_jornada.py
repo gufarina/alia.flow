@@ -5,7 +5,7 @@ O portão não tenta adivinhar mentira no texto. A prova de cada achado é um TE
 um .js que roda no app real (scripts/rodar_no_navegador.py) e devolve "FALHOU: <o que a pessoa vê>"
 enquanto o defeito existe e "PASSOU" depois do conserto. O portão confere só:
 
-  - formato: seções Inventário, Achados e A conferir; tabela de achados com as colunas do modelo;
+  - formato: seções Inventário, Achados, Melhorias e A conferir; tabela de achados com as colunas do modelo;
     no máximo 5 achados; classe ou regra conhecida; gravidade válida; seção vazia diz "nenhum";
     nenhum placeholder do modelo esquecido;
   - o `onde` de cada achado é arquivo:linha que existe no código (--codigo);
@@ -76,9 +76,13 @@ def checar(caminho, codigo, navegador=True):
         texto = fh.read()
     base = os.path.dirname(os.path.abspath(caminho))
     sec = secoes(texto)
-    for nome in ("inventário", "achados", "a conferir"):
+    for nome in ("inventário", "achados", "melhorias", "a conferir"):
         if nome not in sec:
             falhas.append(f"falta a seção '## {nome.capitalize()}'")
+    if "melhorias" in sec:
+        sys.path.insert(0, AQUI)
+        from checar_blueprint import melhorias_falhas
+        falhas += melhorias_falhas(sec["melhorias"])
     sem_crase = re.sub(r"`[^`]*`", "", texto)
     for m in RE_PLACEHOLDER.finditer(sem_crase):
         falhas.append(f"placeholder do modelo esquecido: {m.group(0)}")

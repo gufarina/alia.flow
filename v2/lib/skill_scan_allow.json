@@ -207,6 +207,15 @@
     "ofusca-builtins"
    ],
    "motivo": "__import__('re') para regex em script de teste de publicacao; sem entrada externa; revisado"
+  },
+  {
+   "skill": "jdd",
+   "arquivo": "acabamento/kit/photos/photos.json",
+   "sha256": "da6157fed00321128d5a719c2e9ca138f66d1534099257d6e8cf507657f108a1",
+   "regras": [
+    "embaralhado"
+   ],
+   "motivo": "40 campos lqip sao data URI webp (RIFF/WEBP verificado, ate 463 chars) de miniaturas 24px; JSON de dados, nada executa; revisado"
   }
  ]
 }

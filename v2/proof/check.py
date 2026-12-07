@@ -156,7 +156,7 @@ _BAIXA = 0x00004000  # BELOW_NORMAL_PRIORITY_CLASS (Windows; noutros SO a flag e
 _start_script(os.path.join(HERE, "run_proofs.py"), extra={"RUN_PROOFS_RELOGIO": "adiado"})  # relogio roda isolado (relogio.py)
 for _n in ("test_task.py", "test_ator.py", "test_gate.py", "test_migrate.py", "test_rsi_reincidencia.py", "test_rsi_decisao.py",
            "test_memoria_check.py", "test_frescor_estados.py", "test_grafo.py", "test_espinha.py", "test_ciclo.py",
-           "test_layout.py", "test_pacote.py", "test_validate.py", "test_licoes.py", "test_curta.py", "test_maturidade.py", "test_portao_deploy.py", "test_claims_prontidao.py", "test_guard_prontidao.py", "test_aceite_ceo.py", "test_prontidao_e7.py", "test_licao_destino.py", "test_rotinas.py", "test_custo_async.py"):
+           "test_layout.py", "test_pacote.py", "test_validate.py", "test_licoes.py", "test_curta.py", "test_maturidade.py", "test_portao_deploy.py", "test_claims_prontidao.py", "test_guard_prontidao.py", "test_aceite_ceo.py", "test_prontidao_e7.py", "test_licao_destino.py", "test_rotinas.py", "test_custo_async.py", "test_fechar_facil.py"):
     # test_grafo chama `python -m graphify` (pacote instalado no site do USUARIO): so ele mantem o site
     _start_script(os.path.join(HERE, _n), baixa=True, extra={"PYTHONNOUSERSITE": ""} if _n == "test_grafo.py" else None)
 for _n in ("test_risk.py", "test_slice.py"):

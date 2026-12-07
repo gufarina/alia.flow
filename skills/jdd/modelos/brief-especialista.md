@@ -21,8 +21,12 @@ Teto: 8 chamadas. Ao chegar em 5, pare de ler e escreva o relatório.
 2. Leia SÓ os arquivos que as acusações e o mapa citam, para confirmar o fluxo (até 4 chamadas).
 3. Escreva o relatório em <caminho> no formato `modelos/relatorio.md` (1 chamada): Inventário,
    Achados (`| # | tela | classe | gravidade | onde | teste | correção |`), A conferir.
+   Melhorias (atalho, objeto, bastidor, pico, fim, passagem: `referencias/melhorias.md`) vão em `## Melhorias`, nunca em Achados.
    Achado só o que o auditar ACUSA (ou o que você quer provar com teste); o resto fica em A conferir.
    Antes de mandar ligar um controle morto, pergunte se ele devia existir. Correção em uma frase.
 4. Para cada achado, escreva o teste de jornada em `provas/<tela>-<caso>.js`: o caminho da pessoa
    no app, devolvendo `FALHOU: <o que ela vê>` enquanto o defeito existe e `PASSOU` depois.
-5. Devolva em até 10 linhas: os achados em uma linha cada e o que ficou em A conferir.
+5. Revisão de arquitetura: costure a Teia (produto, negócio, software) e liste os vãos
+   (promessa sem tela, tela sem serviço, dado que ninguém lê, regra sem tela, papel sem passagem).
+   `python scripts/mapa_telas.py <src> --teia` traz os fios do código; vão vai para Achados ou Melhorias.
+6. Devolva em até 10 linhas: os achados em uma linha cada e o que ficou em A conferir.

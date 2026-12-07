@@ -127,6 +127,7 @@ PALAVRAS_JS = {"const", "let", "var", "function", "return", "async", "await", "t
 DEMO = re.compile(r"(^|/)(lab|labs|demo|demos|examples?|playground|showcase|sandbox|storybook|mockups?|"
                   r"prototip[^/]*|prototyp[^/]*|mockup[^/]*|teste[^/]*|design-system[^/]*|styleguide|vitrine)(/|$)|"
                   r"(^|/)(design-system|prototipo|prototype|mockup|styleguide|vitrine)[^/]*\.(html?|[jt]sx?)$", re.I)
+RE_HASH = re.compile(r"[-.][A-Za-z0-9_]{8,}\.m?js$")  # nome com hash de build: index-C1VmVu5y.js
 IGNORADOS = []  # arquivos de demonstração deixados de fora (a saída diz quantos)
 
 
@@ -134,15 +135,21 @@ def ler(raiz):
     for pasta, dirs, nomes in os.walk(raiz):
         dirs[:] = [d for d in dirs if d not in IGNORAR_DIR and not d.startswith(".")]
         for n in nomes:
-            if n.endswith(EXTS_JS + EXTS_MARCA) and not IGNORAR_ARQ.search(n):
+            if n.endswith(EXTS_JS + EXTS_MARCA) and not IGNORAR_ARQ.search(n) and not (
+                    n.endswith(EXTS_JS) and RE_HASH.search(n) and re.search(r"\d", RE_HASH.search(n).group(0)) and re.search(r"[A-Z]", RE_HASH.search(n).group(0))):
                 p = os.path.join(pasta, n)
                 rel = os.path.relpath(p, raiz).replace("\\", "/")
+                if n.endswith(EXTS_JS) and "assets" in rel.split("/")[:-1]:
+                    continue  # JS dentro de assets/ é saída de build; HTML em assets/ (app nativo) continua
                 if DEMO.search(rel):  # vitrine do design system, laboratório, protótipo: não é o produto
                     IGNORADOS.append(rel)
                     continue
                 try:
                     with open(p, encoding="utf-8", errors="replace") as fh:
-                        yield os.path.relpath(p, raiz).replace("\\", "/"), fh.read()
+                        txt = fh.read()
+                    if n.endswith(EXTS_JS) and any(len(ln) > 500 for ln in txt.split("\n")):
+                        continue  # linha longa: código minificado ou compilado, não é do app
+                    yield rel, txt
                 except OSError:
                     continue
 
@@ -603,8 +610,9 @@ class Leitor:
 
     # ---------- função e efeitos ----------
     def achar_funcao(self, nome, arq_pref=None):
-        if nome in self.funcs:
-            return self.funcs[nome]
+        chave = (nome, arq_pref)  # handleSubmit de cada arquivo é outro: a memória não pode ser só pelo nome
+        if chave in self.funcs:
+            return self.funcs[chave]
         ordem = ([arq_pref] if arq_pref in self.js else []) + [a for a in self.js if a != arq_pref]
         rx = re.compile(RE_FUNC_DEF.format(n=re.escape(nome)), re.M)
         for a in ordem:
@@ -619,9 +627,9 @@ class Leitor:
                     corpo = bloco(txt, m.end())
                 else:
                     corpo = bloco(txt, m.start() + s.find("async" if s.lstrip().startswith("async") else "function"))
-                self.funcs[nome] = (a, linha_de(txt, m.start()), corpo)
-                return self.funcs[nome]
-        self.funcs[nome] = None
+                self.funcs[chave] = (a, linha_de(txt, m.start()), corpo)
+                return self.funcs[chave]
+        self.funcs[chave] = None
         return None
 
     def comp_tipo(self, tag):
@@ -1035,7 +1043,7 @@ class Leitor:
             if c["classe"] == "navega":
                 continue
             for e in c["efeitos"]:
-                m = re.search(r"\b(set[A-Z]\w*)\(\s*['\"]([^'\"]+)['\"]\s*\)", e["trecho"])
+                m = re.search(r"\b(set[A-Z]\w*)\(\s*['\"]([^'\"\s]{1,24})['\"]\s*\)", e["trecho"])  # opção é palavra curta; frase é mensagem (setError('Informe o nome'))
                 if e["tipo"] == "estado" and m and self.setters.get(m.group(1)) == e["alvo"].split("#")[-1]:
                     fixos[e["alvo"].split("#")[-1]][c["regiao"] or c["arquivo"]].setdefault(m.group(2), c)
         for var, regs in fixos.items():
