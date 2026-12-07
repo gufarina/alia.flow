@@ -221,6 +221,8 @@ check("install cria o destino e avisa cada item substituido", "New-Item -ItemTyp
 check("passo do graphify visivel (nomeia o que instala)", "graphifyy" in ins)
 if not _fim: check("robocopy do empacotamento checa exit >= 8", "Invoke-Robo" in pk and "-ge 8" in pk and not re.search(r"(?m)^\s*robocopy ", pk))
 if not _fim: check("referencia entre scripts cobre PSScriptRoot e scripts/X", "PSScriptRoot|here|scriptDir" in pk)
+if not _fim: check("TASK-1274: __pycache__ e *.pyc excluidos de TODA pasta copiada (nao so v2)",
+                   '"node_modules","__pycache__"' in pk and '$xf = @("*.pyc")' in pk and not re.search(r'-eq "v2"\) \{[^}]*__pycache__', pk))
 check("codigo morto eventPhases e ramo do repo placeholder removidos", "$eventPhases" not in ins + uo and "ORG/alia-flow" not in ins)
 
 # ---- TASK-1274: import-project -DryRun roda (a variavel $state caia no ValidateSet de -State) ----
