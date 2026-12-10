@@ -412,6 +412,28 @@ def _find_instance_v2_root(path: str) -> str | None:
     return None
 
 
+def _pastas_privadas(root: str) -> set[str]:
+    """Pastas de topo que NAO publicam numa instancia/produto: o `studio_dir` do alia.config.json
+    (default `studio`, dados do operador) e as pastas de topo que o .gitignore da raiz ja exclui."""
+    privadas = {"studio"}
+    try:
+        with open(os.path.join(root, "alia.config.json"), "r", encoding="utf-8") as fh:
+            sdir = str(json.load(fh).get("studio_dir") or "").strip().replace("\\", "/").strip("/")
+        if sdir and sdir != "." and ".." not in sdir.split("/"):
+            privadas.add(sdir.split("/")[0].lower())
+    except (OSError, json.JSONDecodeError, AttributeError):
+        pass
+    try:
+        with open(os.path.join(root, ".gitignore"), "r", encoding="utf-8") as fh:
+            for linha in fh:
+                l = linha.strip()
+                if l and not l.startswith(("#", "!")) and l.endswith("/") and not any(c in l for c in "*?[") and l.strip("/").count("/") == 0:
+                    privadas.add(l.strip("/").lower())
+    except OSError:
+        pass
+    return {p.lower() for p in privadas}
+
+
 def classify_target(path: str) -> str | None:
     """'oficina' quando o alvo mora em clients/alia-flow-lab/... E esta na ALLOWLIST que
     package-release.ps1 de fato empacota; 'product' quando o alvo mora sob a raiz de um repo do
@@ -427,7 +449,7 @@ def classify_target(path: str) -> str | None:
     root = _find_product_root(path)
     if root:
         rel = os.path.relpath(os.path.abspath(path), root).replace("\\", "/").lower()
-        if rel.split("/")[0] == ".git":
+        if rel.split("/")[0] == ".git" or rel.split("/")[0] in _pastas_privadas(root):
             return None
         return "product"
     inst_root = _find_instance_v2_root(path)

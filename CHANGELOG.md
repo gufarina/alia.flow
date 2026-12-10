@@ -18,6 +18,11 @@ testado na instancia viva (a instancia aplicada) antes de fechar. Um update = um
 reversivel. Fluxo: alterar engine -> bump VERSION -> entrada no CHANGELOG -> smoke-test-studio
 ALL GREEN -> tag.
 
+## [2.6.9] - 2026-12-10
+
+- Corrige o update que ainda revertia numa instalação real: a varredura de identidade tratava a instalação (que tem `MANIFEST.sha256`) como produto inteiro e acusava o `state.json` e os Clients do operador dentro de `studio/`. Agora `identity_guard` exclui da varredura a pasta de dados do operador (`studio_dir` do `alia.config.json`, padrão `studio`) e as pastas de topo que o `.gitignore` já exclui. Id real em `engine/` ou no `README.md` continua reprovando (provas positiva e negativa em `check.py`)
+- `update-online.ps1`: no ROLLBACK por prova vermelha, imprime as linhas `[FAIL]` do `check.py` (antes a saída era descartada e o motivo ficava escondido). O `update-engine.ps1` já mostrava a saída da prova
+
 ## [2.6.8] - 2026-12-10
 
 - Sai o orçamento de tokens por sessão (ordem do CEO: a trava parava a roda autônoma). Ficou só o disjuntor de 100 subagentes, cuja mensagem agora só diz que bateu o disjuntor contra laço. Saíram `ORCAMENTO_SESSAO_TOKENS`, reservas, `_troca_reserva_pelo_real` e `ALIA_ORCAMENTO_SESSAO`; as provas de orçamento, reserva e passagem de recusa saíram junto (L85 e `orchestration.md` ajustados)

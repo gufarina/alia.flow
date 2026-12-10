@@ -838,6 +838,23 @@ os.makedirs(os.path.dirname(_prod_file), exist_ok=True)
 open(_prod_file, "w").close()
 check("classify_target: repo com VERSION+v2/+MANIFEST.sha256 = product (repo inteiro, ja publicado)",
       identity_guard.classify_target(_prod_file) == "product", "")
+# 2.6.9: instancia INSTALADA (tem MANIFEST.sha256) com a pasta de dados do operador cheia de dado
+# real: studio_dir (config) e o `studio/` padrao NAO sao publicaveis; engine/ e README.md continuam.
+with open(os.path.join(_prod_root, "alia.config.json"), "w", encoding="utf-8") as fh:
+    json.dump({"studio_dir": "dados-do-operador"}, fh)
+with open(os.path.join(_prod_root, ".gitignore"), "w", encoding="utf-8") as fh:
+    fh.write("# privado\nmemoria-local/\n*.log\n")
+for _rel_fx in ("dados-do-operador/state.json", "studio/clients/x/client.md", "memoria-local/n.md",
+                "README.md", "engine/y.md"):
+    _p_fx = os.path.join(_prod_root, *_rel_fx.split("/"))
+    os.makedirs(os.path.dirname(_p_fx), exist_ok=True)
+    open(_p_fx, "w").close()
+check("instancia instalada: studio_dir do config, `studio/` padrao e pasta do .gitignore NAO sao publicaveis (state.json real do operador nao reprova)",
+      all(identity_guard.classify_target(os.path.join(_prod_root, *r.split("/"))) is None
+          for r in ("dados-do-operador/state.json", "studio/clients/x/client.md", "memoria-local/n.md")), "")
+check("NEGATIVO: a mesma instancia com id real em engine/ ou README.md continua publicavel (varrida, reprova)",
+      all(identity_guard.classify_target(os.path.join(_prod_root, *r.split("/"))) == "product"
+          for r in ("README.md", "engine/y.md")), "")
 check("classify_target: caminho fora dos dois marcadores (nem oficina nem product) = None (nao trava)",
       identity_guard.classify_target(os.path.join(_id_fixture_dir, "qualquer.md")) is None, "")
 

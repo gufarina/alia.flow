@@ -529,15 +529,18 @@ try {
   Write-UpdateEvent -EventLogPath $EventLog -Phase "smoke" -Pct 85 -Message "rodando a prova (check.py)"
   $checkPy = Join-Path $root "v2\proof\check.py"
   $smokeGreen = $false
+  $checkOut = @()
   $smokeWhy = "a prova (check.py) ficou vermelha"
   if (-not (Test-Path -LiteralPath $checkPy)) { $smokeWhy = "v2\proof\check.py nao veio no pacote" }
   if (Test-Path -LiteralPath $checkPy) {
     Push-Location $root
-    try { & python $checkPy *> $null; $smokeGreen = ($LASTEXITCODE -eq 0) } catch { $smokeGreen = $false }
+    try { $checkOut = @(& python $checkPy 2>&1 | ForEach-Object { "$_" }); $smokeGreen = ($LASTEXITCODE -eq 0) } catch { $smokeGreen = $false }
     finally { Pop-Location }
   }
 
   if (-not $smokeGreen) {
+    # mostra o MOTIVO: as linhas [FAIL] da prova (antes a saida era descartada e o rollback nao dizia por que)
+    foreach ($l in @($checkOut | Where-Object { $_ -match '^\[FAIL\]' } | Select-Object -First 20)) { Write-Host ("  " + $l) }
     Write-UpdateEvent -EventLogPath $EventLog -Phase "rollback" -Pct 90 -Message ($smokeWhy + ", restaurando o motor anterior")
     Restore-Engine -DestDir $root -BackupDir $backupDir -CopySet $copySet
     $rolledBack = $true
