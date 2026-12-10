@@ -615,7 +615,7 @@ for _caminho in (os.path.join(_w1_cl, "settings.json"), os.path.join(_w1_cl, "sk
                                "tool_input": {"file_path": _caminho, "content": "x"}}, dispatch=_w1_mk)
     check("kernel: NEGATIVO - mutante sem a protecao deixa passar " + os.path.basename(_caminho), out == {}, str(out))
 
-# Orcamento de TOKENS por sessao (L85 refeita, TASK-1229): gasto real (Stop) + reserva por subagente em voo.
+# Disjuntor de subagentes por sessao (L85): so contra laco descontrolado.
 def _w1_agent(sid):
     return {"hook_event_name": "PreToolUse", "tool_name": "Agent", "session_id": sid,
             "tool_input": {"subagent_type": "x-y", "prompt": "p"}}
@@ -643,40 +643,6 @@ def _w1_evs(nome):
 
 
 fresh_sandbox()
-_w1_n = _w1_ciclo("w1-barato", 30)
-check("orcamento: 30 subagentes baratos (Stop real pequeno) PASSAM, inclusive o 21o e o 30o", not any(_w1_n), str(_w1_n))
-out, _, _ = run_dispatch(_w1_agent("w1-outra"))
-check("orcamento: positivo - outra sessao comeca do zero", not _negou(out), str(out))
-
-fresh_sandbox()
-_w1_ciclo("w1-caro", 1, tokens=11_000_000)
-out, _, _ = run_dispatch(_w1_agent("w1-caro"))
-_w1_msg = out.get("hookSpecificOutput", {}).get("permissionDecisionReason", "")
-check("orcamento: sessao acima do orcamento e NEGADA, a mensagem cita gasto, orcamento e passagem.py",
-      _negou(out) and "passagem.py" in _w1_msg and "10,000,000" in _w1_msg and "SUB-SESSAO" in _w1_msg, _w1_msg)
-_w1_ev = _w1_evs("orcamento_esgotado")
-check("orcamento: a negacao grava `orcamento_esgotado` no ledger com session_id, tokens, orcamento e contagem",
-      len(_w1_ev) == 1 and _w1_ev[0].get("session_id") == "w1-caro" and _w1_ev[0].get("tokens", 0) >= 11_000_000
-      and _w1_ev[0].get("orcamento") == 10_000_000 and _w1_ev[0].get("contagem") == 1, str(_w1_ev))
-out, _, _ = run_dispatch(_w1_agent("w1-caro"), env_extra={"ALIA_ORCAMENTO_SESSAO": "50000000"})
-check("orcamento: ALIA_ORCAMENTO_SESSAO sobrescreve o teto", not _negou(out), str(out))
-
-fresh_sandbox()
-_w1_par = [_negou(run_dispatch(_w1_agent("w1-par"))[0]) for _ in range(15)]
-out, _, _ = run_dispatch(_w1_agent("w1-par"))
-check("orcamento em paralelo: 15 Agent sem Stop (so reservas) passam e o 16o e NEGADO",
-      not any(_w1_par) and _negou(out), str(_w1_par) + str(out))
-
-fresh_sandbox()
-_w1_env = {"ALIA_ORCAMENTO_SESSAO": "1000000"}
-run_dispatch(_w1_agent("w1-vazio"), env_extra=_w1_env)
-_w1_stop("w1-vazio", "w1-vazio-a0", 0, env=_w1_env)
-out2, _, _ = run_dispatch(_w1_agent("w1-vazio"), env_extra=_w1_env)
-out3, _, _ = run_dispatch(_w1_agent("w1-vazio"), env_extra=_w1_env)
-check("orcamento: Stop com uso vazio MANTEM a reserva (nunca conta zero): o 3o e negado",
-      not _negou(out2) and _negou(out3), str(out2) + str(out3))
-
-fresh_sandbox()
 _w1_d = _w1_ciclo("w1-disj", 100)
 out, _, _ = run_dispatch(_w1_agent("w1-disj"))
 check("disjuntor: 100 subagentes baratos passam e o 101o e NEGADO", not any(_w1_d) and _negou(out), str(out))
@@ -684,15 +650,6 @@ _w1_ev = _w1_evs("disjuntor_subagentes")
 check("disjuntor: grava `disjuntor_subagentes` no ledger com contagem 100",
       len(_w1_ev) == 1 and _w1_ev[0].get("contagem") == 100 and _w1_ev[0].get("session_id") == "w1-disj", str(_w1_ev))
 
-fresh_sandbox()
-_w1_m1 = _mutante_dispatch("orc", [("if _gasto_sessao(ent) >= orc:", "if False:")])
-_w1_ciclo("w1-m1", 1, tokens=11_000_000, dispatch=_w1_m1)
-out, _, _ = run_dispatch(_w1_agent("w1-m1"), dispatch=_w1_m1)
-check("orcamento: NEGATIVO - mutante sem a checagem de orcamento deixa a sessao estourada passar", not _negou(out), str(out))
-fresh_sandbox()
-_w1_m2 = _mutante_dispatch("reserva", [('ent["reservas"] = int(ent.get("reservas", 0)) + 1', 'ent["reservas"] = int(ent.get("reservas", 0))')])
-_w1_mp = [_negou(run_dispatch(_w1_agent("w1-m2"), dispatch=_w1_m2)[0]) for _ in range(16)]
-check("orcamento: NEGATIVO - mutante sem a reserva deixa os 16 Agent sem Stop passarem", not any(_w1_mp), str(_w1_mp))
 fresh_sandbox()
 _w1_m3 = _mutante_dispatch("disj", [('if int(ent.get("n", 0)) >= DISJUNTOR_SUBAGENTES:', "if False:")])
 _w1_ciclo("w1-m3", 100, dispatch=_w1_m3)
@@ -808,6 +765,32 @@ run_dispatch({"hook_event_name": "PreToolUse", "tool_name": "Agent", "session_id
 out, _, _ = run_dispatch({"hook_event_name": "PreToolUse", "tool_name": "Write", "session_id": "s3",
                            "tool_input": {"file_path": "C:/studio/clients/acme/squad/knowledge/x.md", "content": "y"}})
 check("positivo: apos Agent acme-dev visto, Write em clients/acme/ passa", out == {}, str(out))
+
+# 2.6.8: clients/<id>/docs/decisoes/ e coordenacao (isento); o resto do Client segue barrado.
+LEDGER = fresh_sandbox()
+out, _, _ = run_dispatch({"hook_event_name": "PreToolUse", "tool_name": "Write", "session_id": "s3d",
+                           "tool_input": {"file_path": "C:/studio/clients/acme/docs/decisoes/plano-2026-12-10.md", "content": "y"}})
+check("clients/<id>/docs/decisoes/ passa sem delegacao (coordenacao, nao dominio)", out == {}, str(out))
+out, _, _ = run_dispatch({"hook_event_name": "PreToolUse", "tool_name": "Write", "session_id": "s3d",
+                           "tool_input": {"file_path": "C:/studio/clients/acme/src/x.py", "content": "y"}})
+check("NEGATIVO: clients/<id>/src/x.py continua barrado sem delegacao",
+      out.get("hookSpecificOutput", {}).get("permissionDecision") == "deny", str(out))
+_raiz_dd = os.path.join(SANDBOX, "raiz-dd").replace("\\", "/")
+os.makedirs(_raiz_dd + "/clients/acme")
+os.makedirs(_raiz_dd + "/clients/_arquivo/velho")
+_env_dd = {}
+out, _, _ = run_dispatch({"hook_event_name": "PreToolUse", "tool_name": "Write", "session_id": "s3d",
+                           "tool_input": {"file_path": _raiz_dd + "/docs/decisoes/acme-plano-2026-12-10.md", "content": "y"}},
+                          env_extra=_env_dd)
+_msg_dd = out.get("hookSpecificOutput", {}).get("permissionDecisionReason", "")
+check("doc solto em <raiz>/docs/decisoes/ com nome de Client ativo e NEGADO, a mensagem manda para clients/acme/docs/decisoes/",
+      out.get("hookSpecificOutput", {}).get("permissionDecision") == "deny"
+      and "clients/acme/docs/decisoes/<assunto>-<AAAA-MM-DD>" in _msg_dd, str(out))
+for _nome_dd in ("geral-plano-2026-12-10.md", "acmezinho-x.md", "velho-x.md"):
+    out, _, _ = run_dispatch({"hook_event_name": "PreToolUse", "tool_name": "Write", "session_id": "s3d",
+                               "tool_input": {"file_path": _raiz_dd + "/docs/decisoes/" + _nome_dd, "content": "y"}},
+                              env_extra=_env_dd)
+    check(f"positivo: docs/decisoes/{_nome_dd} (nao e Client ativo) passa", out == {}, str(out))
 
 # condicao 3 do Gate, corrigida: artifacts/coordination/ continua isento (laudo do Gateway),
 # mas artifacts/<task>/ SO isenta quando o proprio PostToolUse ja marcou no ledger que um
@@ -1215,37 +1198,6 @@ _o_mut, _, _raw_mut, _ = _fn_cenario(arquivo=_fn_arq, mcp=["notas-ponte"], dispa
 _pos_mut = _FN_TAG in _fn_ctx(_o_mut)
 print(f"[{'PASS' if _pos_mut else 'FAIL'}] (mutante, FAIL esperado) fonte de notas: injeta com servidor no .mcp.json {_raw_mut}")
 check("fonte de notas: NEGATIVO - mutante sem a injecao faz a prova positiva FALHAR", not _pos_mut, _raw_mut)
-
-# Passagem de sub-sessao: o destino do comando gerado tem que ser caminho que o layout do studio aprova
-# (artifacts/ nao esta em raiz_pastas do studio; o layout --check reprovava com R2).
-import re as _re_ps
-import layout as _layout_ps
-
-
-def _ps_destino(dispatch=None):
-    mod = _load_dispatch(dispatch or DISPATCH)
-    antes = mod._ledger_path
-    mod._ledger_path = lambda: LEDGER
-    try:
-        motivo = mod._negar_orcamento("orcamento_esgotado", "s-ps", {}, 1)["hookSpecificOutput"]["permissionDecisionReason"]
-    finally:
-        mod._ledger_path = antes
-    m = _re_ps.search(r"--out (\S+?)`", motivo)
-    return m.group(1) if m else ""
-
-
-def _ps_aprovado(dispatch=None) -> bool:
-    destino = _ps_destino(dispatch)
-    st = _sandbox_tempdir("alia-v2-ps-studio-")
-    return bool(destino) and _layout_ps.violacao_de_caminho(os.path.join(st, destino, "PASSAGEM-x.md"), st) is None
-
-
-LEDGER = fresh_sandbox()
-check("passagem: o comando gerado aponta para caminho que layout.violacao_de_caminho aprova",
-      _ps_aprovado(), _ps_destino())
-_mut_ps = _mutante_dispatch("ps-antigo", [("--out studio/coordination')", "--out artifacts/coordination')")])
-check("passagem: NEGATIVO - mutante com o caminho antigo (artifacts/coordination) e reprovado pelo layout",
-      not _ps_aprovado(_mut_ps), _ps_destino(_mut_ps))
 
 # 2.6.1: o ~/.claude.json real tem DUAS chaves para o mesmo studio (barra invertida sem servidor, barra normal
 # com servidor); o laco parava na primeira e dizia "nao conectada". Vale QUALQUER chave que normalize para o studio.

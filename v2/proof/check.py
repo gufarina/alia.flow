@@ -676,6 +676,24 @@ check("find_operator_client_ids le a fixture, exclui alia-flow-lab e devolve as 
       _ids_fx == ["cliente-exemplo"] and _studios_fx == ["Estudio Exemplo", "estudio-exemplo-pasta"],
       str((_ids_fx, _studios_fx)))
 
+# 2.6.8: nomes de FABRICA do estudio ("Alia Flow", pasta "studio") nao sao identidade do operador.
+def _estudio_fx(nome_campo, pasta):
+    raiz = _sandbox_tempdir("alia-v2-check-fabrica-")
+    d = os.path.join(raiz, pasta)
+    os.makedirs(d, exist_ok=True)
+    with open(os.path.join(d, "alia.config.json"), "w", encoding="utf-8") as fh:
+        json.dump({"studio_dir": ".", "studio": nome_campo}, fh)
+    with open(os.path.join(d, "state.json"), "w", encoding="utf-8") as fh:
+        json.dump({"clients": ["cliente-exemplo"]}, fh)
+    return d
+_fab = _estudio_fx("Alia Flow", "studio")
+_fab_leak = identity_guard.find_identity_leak("o Alia Flow roda na pasta studio do operador", start=_fab)
+check("estudio com nomes de FABRICA (Alia Flow + pasta studio): nada a procurar, texto publico PASSA",
+      identity_guard.find_operator_client_ids(_fab)[1] == [] and _fab_leak is None, str(_fab_leak))
+_real = _estudio_fx("Alia Flow", "meu-atelie-real")
+_real_leak = identity_guard.find_identity_leak("feito no meu atelie real", start=_real)
+check("NEGATIVO: nome REAL de estudio vazado (pasta propria) continua FALHANDO", _real_leak is not None, str(_real_leak))
+
 _leak_a = identity_guard.find_identity_leak("o Client cliente-exemplo pediu isso", start=_id_fixture_dir)
 check("(a) positivo: id de Client real detectado", _leak_a is not None and "cliente-exemplo" in _leak_a, str(_leak_a))
 

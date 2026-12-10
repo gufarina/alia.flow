@@ -333,9 +333,9 @@ citado - ver `engine/governance/law-ledger.md`, L40.
 ## Sub-sessao (LEI L102, TASK-1229, mandato do CEO: mais autonomia pra criar sub-sessao)
 
 A Alia abre sub-sessao SOZINHA, sem perguntar ao CEO, quando: (a) a frente e independente do resto;
-(b) a sessao chega perto de um limite (orcamento de tokens, disjuntor de subagentes, contexto); (c) o CEO
-pede trabalho em paralelo. A recusa do orcamento (`orcamento_esgotado`) ou do disjuntor
-(`disjuntor_subagentes`) nao e parada: traz o comando de `v2/bin/passagem.py` e a sub-sessao abre com essa passagem.
+(b) a sessao chega perto de um limite (contexto); (c) o CEO
+pede trabalho em paralelo. Nao ha orcamento de tokens por sessao (removido em 10/12/2026). A passagem de
+`v2/bin/passagem.py` abre a sub-sessao com o contexto.
 
 - Cada sub-sessao nasce com brief completo (tarefa, arquivos, o que e pronto), Task propria, teto de gasto e
   um aviso de uma linha ao CEO com o link.

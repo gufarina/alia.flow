@@ -18,6 +18,12 @@ testado na instancia viva (a instancia aplicada) antes de fechar. Um update = um
 reversivel. Fluxo: alterar engine -> bump VERSION -> entrada no CHANGELOG -> smoke-test-studio
 ALL GREEN -> tag.
 
+## [2.6.8] - 2026-12-10
+
+- Sai o orçamento de tokens por sessão (ordem do CEO: a trava parava a roda autônoma). Ficou só o disjuntor de 100 subagentes, cuja mensagem agora só diz que bateu o disjuntor contra laço. Saíram `ORCAMENTO_SESSAO_TOKENS`, reservas, `_troca_reserva_pelo_real` e `ALIA_ORCAMENTO_SESSAO`; as provas de orçamento, reserva e passagem de recusa saíram junto (L85 e `orchestration.md` ajustados)
+- A 4ª negação deixa de barrar a sessão principal em `clients/<id>/docs/decisoes/` (plano, página e retomar de Client são coordenação, não domínio). Trava nova: Write em `<raiz>/docs/decisoes/` com nome que começa com id de Client ativo (pasta em `clients/`, sem ler o state.json) é negado, com a mensagem "vai em `clients/<id>/docs/decisoes/<assunto>-<AAAA-MM-DD>`". Provas positiva e negativa em `run_proofs.py`
+- Corrige a instalação com padrões: a prova de identidade do operador tomava os nomes de fábrica do estúdio ("Alia Flow", pasta `studio`) como nome vazado e reprovava o update (um cliente voltou para a 2.2.4). `identity_guard` agora ignora nome de fábrica; nome real vazado continua reprovando (casos novos em `check.py`)
+
 ## [2.6.7] - 2026-12-07
 
 - Skill jdd 6.0.0: o Acabamento saiu (a skill faz só jornada) e a bateria fechou em 36 de 36 defeitos acusados e 0 acusações falsas. A skill agora vem de uma fonte única e toda cópia é conferida por hash

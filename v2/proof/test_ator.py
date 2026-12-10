@@ -108,7 +108,6 @@ def agent(ator):
     return {"session_id": "sessao-5", "tool_name": "Agent", "_ator": ator}
 
 
-os.environ["ALIA_ORCAMENTO_SESSAO"] = "1000000000"  # so o disjuntor (100) esta em prova aqui, sem Stop as reservas somariam
 neg = [disp._subagent_cap_check({**agent(f"dev:a{i % 7}"), "session_id": "sessao-5b"}) for i in range(disp.DISJUNTOR_SUBAGENTES + 1)]
 check("atores diferentes somam no MESMO disjuntor da sessao: o 101o e negado", neg[-1] is not None and all(n is None for n in neg[:-1]))
 check("a principal da mesma sessao tambem e barrada (conta unica)", disp._subagent_cap_check({**agent("principal"), "session_id": "sessao-5b"}) is not None)

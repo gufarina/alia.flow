@@ -158,7 +158,6 @@ def ag(sessao, ator):
     return {"session_id": sessao, "tool_name": "Agent", "_ator": ator}
 
 
-os.environ["ALIA_ORCAMENTO_SESSAO"] = "1000000000"  # so o disjuntor (100) esta em prova aqui, sem Stop as reservas somariam
 res = [disp._subagent_cap_check(ag("s7", f"dev:a{i // 10}")) for i in range(disp.DISJUNTOR_SUBAGENTES + 1)]
 check("disjuntor: atores diferentes somam e o 101o da sessao e negado", all(x is None for x in res[:-1]) and res[-1] is not None
       and "disjuntor" in json.dumps(res[-1]))

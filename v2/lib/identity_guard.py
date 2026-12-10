@@ -51,6 +51,9 @@ import os
 import re
 
 _ENGINE_EXCLUDE_RE = re.compile(r"^alia-flow(-lab)?$", re.IGNORECASE)
+# Nomes de FABRICA do estudio (padrao do config e da pasta): nao sao identidade do operador, entao
+# nunca viram "nome vazado" (a 2.6.7 reprovava toda instalacao com padroes por causa deles).
+_ESTUDIO_DE_FABRICA = {"alia flow", "alia-flow", "alia_flow", "studio"}
 
 # TASK-1106: palavra que o PROPRIO produto usa em prosa (docs/INTEGRIDADE.md, governanca, agentes).
 # Se o operador cadastra um Client com esse id, a palavra solta NAO e vazamento (acusar toda
@@ -106,7 +109,7 @@ def find_operator_client_ids(start: str | None = None) -> tuple[list[str], list[
                         pasta_studio = os.path.basename(studio_dir_abs.rstrip("\\/"))
                         if pasta_studio and pasta_studio.lower() not in (n.lower() for n in nomes):
                             nomes.append(pasta_studio)
-                        studio_names = nomes
+                        studio_names = [n for n in nomes if n.lower() not in _ESTUDIO_DE_FABRICA]
             except (OSError, json.JSONDecodeError, AttributeError, TypeError):
                 pass
         parent = os.path.dirname(d)
